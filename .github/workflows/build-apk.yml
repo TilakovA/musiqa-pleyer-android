@@ -7,6 +7,9 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -36,3 +39,17 @@ jobs:
           name: musiqa-pleyer-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: To'g'ridan-to'g'ri yuklab olinadigan link (GitHub Release)
+        if: github.event_name == 'push'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: "Musiqa Pleyer — oxirgi APK"
+          body: >
+            Bu avtomatik build — har push'da APK shu yerda yangilanadi.
+            Pastdagi .apk faylni telefoningizga yuklab, o'rnatsangiz bo'ladi.
+          prerelease: true
+          files: app/build/outputs/apk/debug/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
