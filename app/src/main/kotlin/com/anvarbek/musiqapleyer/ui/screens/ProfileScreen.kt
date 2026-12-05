@@ -1,0 +1,156 @@
+package com.anvarbek.musiqapleyer.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.LibraryState
+import com.anvarbek.musiqapleyer.data.PlaylistStore
+import com.anvarbek.musiqapleyer.prefs.UserPrefs
+import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
+import com.anvarbek.musiqapleyer.ui.components.NavTab
+import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
+import com.anvarbek.musiqapleyer.ui.theme.*
+
+@Composable
+fun ProfileScreen(
+    onOpenHome: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenPlaylists: () -> Unit
+) {
+    val context = LocalContext.current
+    val savedName by UserPrefs.userName
+    val songs by LibraryState.songs
+    val playlists by PlaylistStore.playlists
+
+    var nameInput by remember(savedName) { mutableStateOf(savedName) }
+    var isEditing by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxSize().background(BgBase)) {
+
+        Text(
+            "Profil",
+            color = TextPrimary,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(20.dp, 28.dp, 20.dp, 20.dp)
+        )
+
+        Column(
+            modifier = Modifier.weight(1f).padding(horizontal = 20.dp),
+        ) {
+            // Avatar + ism
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier.size(88.dp).background(AccentOrange, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = BgBase, modifier = Modifier.size(42.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+
+                if (isEditing) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        singleLine = true,
+                        label = { Text("Ismingiz") },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary,
+                            focusedBorderColor = AccentOrange
+                        )
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .background(AccentOrange, RoundedCornerShape(999.dp))
+                            .clickableNoRipple {
+                                UserPrefs.setUserName(context, nameInput)
+                                isEditing = false
+                            }
+                            .padding(horizontal = 28.dp, vertical = 10.dp)
+                    ) {
+                        Text("Saqlash", color = BgBase, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                } else {
+                    Text(savedName, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Ismni o'zgartirish",
+                        color = AccentOrange,
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickableNoRipple {
+                            nameInput = savedName
+                            isEditing = true
+                        }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(32.dp))
+
+            // Oddiy statistika
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                StatCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.LibraryMusic,
+                    value = songs.size.toString(),
+                    label = "Qo'shiq"
+                )
+                StatCard(
+                    modifier = Modifier.weight(1f),
+                    icon = Icons.Filled.PlaylistPlay,
+                    value = playlists.size.toString(),
+                    label = "Pleylist"
+                )
+            }
+        }
+
+        BottomNavBar(current = NavTab.PROFILE, accent = AccentOrange) { tab ->
+            when (tab) {
+                NavTab.HOME -> onOpenHome()
+                NavTab.SEARCH -> onOpenSearch()
+                NavTab.LIBRARY -> onOpenPlaylists()
+                NavTab.PROFILE -> {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatCard(
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    value: String,
+    label: String
+) {
+    Column(
+        modifier = modifier
+            .background(BgElevated, RoundedCornerShape(14.dp))
+            .padding(16.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.height(10.dp))
+        Text(value, color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = TextSecondary, fontSize = 12.sp)
+    }
+}

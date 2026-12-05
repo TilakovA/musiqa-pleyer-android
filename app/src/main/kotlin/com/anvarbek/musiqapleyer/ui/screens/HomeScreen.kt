@@ -22,10 +22,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anvarbek.musiqapleyer.data.MusicLibrary
+import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.Song
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
 import com.anvarbek.musiqapleyer.playback.PlayerController
+import com.anvarbek.musiqapleyer.prefs.UserPrefs
+import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
@@ -36,18 +38,25 @@ fun HomeScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenPlaylists: () -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenProfile: () -> Unit,
     onRequestPermissions: () -> Unit
 ) {
     val context = LocalContext.current
     val audioGranted by PermissionsState.audioGranted
     val playerState by PlayerController.state.collectAsState()
+    val userName by UserPrefs.userName
+    val songs by LibraryState.songs
 
-    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
+    var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
 
     // Ruxsat berilgan paytda (yoki ekran birinchi ochilganda, agar allaqachon
     // berilgan bo'lsa) qurilmadan qo'shiqlarni skanerlaymiz.
     LaunchedEffect(audioGranted) {
-        songs = if (audioGranted) MusicLibrary.loadSongs(context) else emptyList()
+        if (audioGranted) LibraryState.refresh(context)
+    }
+
+    songForPlaylistDialog?.let { song ->
+        AddToPlaylistDialog(song = song, onDismiss = { songForPlaylistDialog = null })
     }
 
     Column(
@@ -55,7 +64,7 @@ fun HomeScreen(
             .fillMaxSize()
             .background(BgBase)
     ) {
-        // Sarlavha
+        // Sarlavha — foydalanuvchi Profil ekranida o'zgartirgan ismi shu yerda chiqadi
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -64,21 +73,21 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("Xayrli kun, Anvarbek", color = TextSecondary, fontSize = 13.sp)
+                Text("Xayrli kun,", color = TextSecondary, fontSize = 13.sp)
                 Text(
-                    "Musiqangiz",
+                    userName,
                     color = TextPrimary,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.Bold
                 )
             }
             IconButton(
-                onClick = { /* sozlamalar */ },
+                onClick = { onOpenProfile() },
                 modifier = Modifier
                     .size(40.dp)
                     .background(BgElevated, CircleShape)
             ) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Sozlamalar", tint = TextPrimary)
+                Icon(Icons.Filled.MoreVert, contentDescription = "Profil", tint = TextPrimary)
             }
         }
 
@@ -170,6 +179,10 @@ fun HomeScreen(
                             Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                         }
+                        Icon(
+                            Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextMuted,
+                            modifier = Modifier.clickableNoRipple { songForPlaylistDialog = song }
+                        )
                     }
                 }
             }
@@ -208,7 +221,7 @@ fun HomeScreen(
                 NavTab.HOME -> {}
                 NavTab.SEARCH -> onOpenSearch()
                 NavTab.LIBRARY -> onOpenPlaylists()
-                NavTab.PROFILE -> {}
+                NavTab.PROFILE -> onOpenProfile()
             }
         }
     }

@@ -3,26 +3,38 @@ package com.anvarbek.musiqapleyer.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.LibraryState
+import com.anvarbek.musiqapleyer.data.Song
+import com.anvarbek.musiqapleyer.permissions.PermissionsState
+import com.anvarbek.musiqapleyer.playback.PlayerController
+import com.anvarbek.musiqapleyer.prefs.UserPrefs
+import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
@@ -39,20 +51,49 @@ private val genres = listOf(
     Genre("Milliy", Color(0xFFE0607E))
 )
 
-private val recentSearches = listOf("Sevara Nazarova", "Milliy jarangli qo'shiqlar", "Jahongir Fozil")
-
 @Composable
 fun SearchScreen(
     onCancel: () -> Unit,
     onOpenHome: () -> Unit,
-    onOpenPlaylists: () -> Unit
+    onOpenPlaylists: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenNowPlaying: () -> Unit
 ) {
-    var query by remember { mutableStateOf("lofi") }
+    val context = LocalContext.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val audioGranted by PermissionsState.audioGranted
+    val allSongs by LibraryState.songs
+    val recentSearches by UserPrefs.recentSearches
+
+    var query by remember { mutableStateOf("") }
+    var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
+
+    LaunchedEffect(audioGranted) {
+        if (audioGranted && allSongs.isEmpty()) LibraryState.refresh(context)
+    }
+
+    val results = remember(query, allSongs) {
+        if (query.isBlank()) emptyList()
+        else allSongs.filter {
+            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+        }
+    }
+
+    fun commitSearch(term: String = query) {
+        if (term.isNotBlank()) {
+            UserPrefs.addSearch(context, term)
+            keyboard?.hide()
+        }
+    }
+
+    songForPlaylistDialog?.let { song ->
+        AddToPlaylistDialog(song = song, onDismiss = { songForPlaylistDialog = null })
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(BgBase)) {
 
         Column(modifier = Modifier.padding(20.dp, 28.dp, 20.dp, 10.dp)) {
-            Text("Qidiruv", color = TextPrimary, fontSize = 26.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("Qidiruv", color = TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
@@ -66,13 +107,26 @@ fun SearchScreen(
                 ) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(10.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
-                        modifier = Modifier.weight(1f)
-                    )
+                    Box(Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text("Qo'shiq, ijrochi qidirish", color = TextSecondary, fontSize = 14.sp)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { commitSearch() }),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        Icon(
+                            Icons.Filled.Close, contentDescription = "Tozalash", tint = TextMuted,
+                            modifier = Modifier.size(16.dp).clickableNoRipple { query = "" }
+                        )
+                    }
                 }
                 Spacer(Modifier.width(10.dp))
                 Text("Bekor qilish", color = TextSecondary, fontSize = 13.5.sp, modifier = Modifier.clickableNoRipple { onCancel() })
@@ -80,49 +134,104 @@ fun SearchScreen(
         }
 
         Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
-            Text(
-                "Janrlar bo'yicha ko'rish",
-                color = TextPrimary, fontSize = 16.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 12.dp)
-            )
+            when {
+                !audioGranted -> {
+                    Spacer(Modifier.height(40.dp))
+                    Text(
+                        "Qo'shiqlarni qidirish uchun fayllarga kirish ruxsati kerak (Bosh sahifadan bering).",
+                        color = TextSecondary, fontSize = 13.5.sp
+                    )
+                }
 
-            // 2 ustunli janr katakchalari (oddiy FlowRow o'rniga ikki qatorli Row)
-            genres.chunked(2).forEach { rowGenres ->
-                Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                    rowGenres.forEach { g ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = if (rowGenres.indexOf(g) == 0) 10.dp else 0.dp)
-                                .height(64.dp)
-                                .background(g.color, RoundedCornerShape(12.dp))
-                                .padding(10.dp),
-                            contentAlignment = Alignment.BottomStart
-                        ) {
-                            Text(g.title, color = Color(0xFF15171C), fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                query.isNotBlank() -> {
+                    Text(
+                        if (results.isEmpty()) "Hech narsa topilmadi" else "${results.size} ta natija",
+                        color = TextSecondary, fontSize = 13.sp,
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    )
+                    LazyColumn {
+                        items(results) { song ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp)
+                                    .clickableNoRipple {
+                                        commitSearch()
+                                        PlayerController.playQueue(context, results, results.indexOf(song))
+                                        onOpenNowPlaying()
+                                    },
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(44.dp).background(BgElevated, RoundedCornerShape(10.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
+                                }
+                                Icon(
+                                    Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextMuted,
+                                    modifier = Modifier.clickableNoRipple { songForPlaylistDialog = song }
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "So'nggi qidiruvlar",
-                color = TextPrimary, fontSize = 16.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                modifier = Modifier.padding(bottom = 6.dp)
-            )
-            recentSearches.forEach { term ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(Icons.Filled.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(term, color = Color(0xFFD7D8DE), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { /* o'chirish */ }, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = "O'chirish", tint = TextMuted, modifier = Modifier.size(15.dp))
+                else -> {
+                    Text(
+                        "Janrlar bo'yicha ko'rish",
+                        color = TextPrimary, fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 12.dp)
+                    )
+                    genres.chunked(2).forEach { rowGenres ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                            rowGenres.forEachIndexed { i, g ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = if (i == 0) 10.dp else 0.dp)
+                                        .height(64.dp)
+                                        .background(g.color, RoundedCornerShape(12.dp))
+                                        .clickableNoRipple { query = g.title; commitSearch(g.title) }
+                                        .padding(10.dp),
+                                    contentAlignment = Alignment.BottomStart
+                                ) {
+                                    Text(g.title, color = Color(0xFF15171C), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    if (recentSearches.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            "So'nggi qidiruvlar",
+                            color = TextPrimary, fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
+                        recentSearches.forEach { term ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickableNoRipple { query = term }
+                                    .padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(Icons.Filled.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
+                                Spacer(Modifier.width(12.dp))
+                                Text(term, color = Color(0xFFD7D8DE), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+                                IconButton(onClick = { UserPrefs.removeSearch(context, term) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Filled.Close, contentDescription = "O'chirish", tint = TextMuted, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -133,7 +242,7 @@ fun SearchScreen(
                 NavTab.HOME -> onOpenHome()
                 NavTab.SEARCH -> {}
                 NavTab.LIBRARY -> onOpenPlaylists()
-                NavTab.PROFILE -> {}
+                NavTab.PROFILE -> onOpenProfile()
             }
         }
     }

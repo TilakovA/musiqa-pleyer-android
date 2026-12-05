@@ -5,7 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
+import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.MusiqaPleyerApp
 import com.anvarbek.musiqapleyer.ui.theme.MusiqaPleyerTheme
 
@@ -25,6 +27,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         PermissionsState.refresh(this)
+        UserPrefs.load(this)
+        PlaylistStore.load(this)
         if (!PermissionsState.audioGranted.value || !PermissionsState.notificationGranted.value) {
             permissionLauncher.launch(PermissionsState.permissionsToRequest())
         }
