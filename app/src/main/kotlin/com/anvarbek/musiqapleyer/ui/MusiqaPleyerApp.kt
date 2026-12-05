@@ -17,7 +17,7 @@ object Routes {
 }
 
 @Composable
-fun MusiqaPleyerApp() {
+fun MusiqaPleyerApp(onRequestPermissions: () -> Unit = {}) {
     val navController = rememberNavController()
 
     NavHost(navController = navController, startDestination = Routes.HOME) {
@@ -25,7 +25,8 @@ fun MusiqaPleyerApp() {
             HomeScreen(
                 onOpenNowPlaying = { navController.navigate(Routes.NOW_PLAYING) },
                 onOpenPlaylists = { navController.navigate(Routes.PLAYLISTS) },
-                onOpenSearch = { navController.navigate(Routes.SEARCH) }
+                onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                onRequestPermissions = onRequestPermissions
             )
         }
         composable(Routes.NOW_PLAYING) {

@@ -22,12 +22,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.playback.PlayerController
+import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
 import kotlin.math.sin
 import kotlin.random.Random
+import java.util.Locale
 
 /**
  * Full-screen pleyer: fon musiqaning "nafasiga" moslab sekin pulsatsiya qiladi,
@@ -41,6 +45,10 @@ import kotlin.random.Random
  */
 @Composable
 fun NowPlayingScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val playerState by PlayerController.state.collectAsState()
+    val song = playerState.currentSong
+
     val accent = AccentOrange
     val infinite = rememberInfiniteTransition(label = "now-playing")
 
@@ -78,7 +86,7 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("IJRO ETILMOQDA", color = TextSecondary, fontSize = 11.sp)
-                    Text("Kechki kayfiyat", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text(song?.title ?: "Hech narsa tanlanmagan", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
                 IconButton(onClick = { /* ko'proq */ }) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextPrimary)
@@ -105,7 +113,7 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                EqualizerBars(accent = accent)
+                EqualizerBars(accent = accent, isPlaying = playerState.isPlaying)
             }
 
             // Qo'shiq nomi + yoqtirish
@@ -115,14 +123,17 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Yurak yo'llari", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text("Sevara Nazarova", color = TextSecondary, fontSize = 13.5.sp)
+                    Text(song?.title ?: "Hech narsa tanlanmagan", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                    Text(song?.artist ?: "Bosh sahifadan bir qo'shiq tanlang", color = TextSecondary, fontSize = 13.5.sp)
                 }
                 Icon(Icons.Filled.Favorite, contentDescription = "Yoqtirish", tint = accent, modifier = Modifier.size(23.dp))
             }
 
             // Progress chizig'i
             Column {
+                val progress = if (playerState.durationMs > 0) {
+                    (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f)
+                } else 0f
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -132,13 +143,13 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
-                            .fillMaxWidth(0.34f)
+                            .fillMaxWidth(progress)
                             .background(accent, RoundedCornerShape(999.dp))
                     )
                 }
                 Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("1:12", color = TextSecondary, fontSize = 11.5.sp)
-                    Text("3:28", color = TextSecondary, fontSize = 11.5.sp)
+                    Text(formatTime(playerState.positionMs), color = TextSecondary, fontSize = 11.5.sp)
+                    Text(formatTime(playerState.durationMs), color = TextSecondary, fontSize = 11.5.sp)
                 }
             }
 
@@ -149,20 +160,39 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(Icons.Filled.Shuffle, contentDescription = "Aralash", tint = TextMuted, modifier = Modifier.size(19.dp))
-                Icon(Icons.Filled.SkipPrevious, contentDescription = "Oldingi qo'shiq", tint = TextPrimary, modifier = Modifier.size(28.dp))
+                IconButton(onClick = { PlayerController.previous(context) }) {
+                    Icon(Icons.Filled.SkipPrevious, contentDescription = "Oldingi qo'shiq", tint = TextPrimary, modifier = Modifier.size(28.dp))
+                }
                 Box(
                     modifier = Modifier
                         .size(66.dp)
-                        .background(accent, CircleShape),
+                        .background(accent, CircleShape)
+                        .clickableNoRipple { PlayerController.togglePlayPause(context) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Filled.Pause, contentDescription = "To'xtatish", tint = Color(0xFF15171C), modifier = Modifier.size(28.dp))
+                    Icon(
+                        if (playerState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        contentDescription = if (playerState.isPlaying) "To'xtatish" else "Ijro etish",
+                        tint = Color(0xFF15171C),
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
-                Icon(Icons.Filled.SkipNext, contentDescription = "Keyingi qo'shiq", tint = TextPrimary, modifier = Modifier.size(28.dp))
+                IconButton(onClick = { PlayerController.next(context) }) {
+                    Icon(Icons.Filled.SkipNext, contentDescription = "Keyingi qo'shiq", tint = TextPrimary, modifier = Modifier.size(28.dp))
+                }
                 Icon(Icons.Filled.Repeat, contentDescription = "Takrorlash", tint = TextMuted, modifier = Modifier.size(19.dp))
             }
         }
     }
+}
+
+/** Millisekundni "1:12" ko'rinishidagi matnga aylantiradi. */
+private fun formatTime(ms: Long): String {
+    if (ms <= 0) return "0:00"
+    val totalSeconds = ms / 1000
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
 }
 
 /** Fon: musiqaga moslab sekin suzib yuruvchi, xiralashgan rangli dog'lar. */
@@ -233,7 +263,7 @@ private fun ExpandingRing(accent: Color, delayMillis: Int) {
  * animatsiya har bir qo'shiqning o'ziga xos ritmiga moslashadi.
  */
 @Composable
-private fun EqualizerBars(accent: Color) {
+private fun EqualizerBars(accent: Color, isPlaying: Boolean) {
     val barCount = 9
     val infinite = rememberInfiniteTransition(label = "bars")
     val heights = remember {
@@ -243,8 +273,9 @@ private fun EqualizerBars(accent: Color) {
 
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.height(34.dp)) {
         heights.forEachIndexed { index, h ->
+            val targetScale = if (isPlaying) 1f else 0.25f
             val scaleY by infinite.animateFloat(
-                initialValue = 0.25f, targetValue = 1f,
+                initialValue = 0.25f, targetValue = targetScale,
                 animationSpec = infiniteRepeatable(
                     tween(1100, delayMillis = delays[index], easing = FastOutSlowInEasing),
                     RepeatMode.Reverse

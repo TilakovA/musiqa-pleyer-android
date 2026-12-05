@@ -2,11 +2,12 @@ package com.anvarbek.musiqapleyer.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
@@ -17,35 +18,38 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.MusicLibrary
+import com.anvarbek.musiqapleyer.data.Song
+import com.anvarbek.musiqapleyer.permissions.PermissionsState
+import com.anvarbek.musiqapleyer.playback.PlayerController
 import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
 
-private data class RecentItem(val title: String, val artist: String, val color: Color)
-private data class PlaylistItem(val title: String, val count: Int, val color: Color)
-
-private val recentItems = listOf(
-    RecentItem("Yurak yo'llari", "Sevara Nazarova", AccentOrange),
-    RecentItem("Tungi sayr", "Jahongir Fozil", AccentTeal),
-    RecentItem("Dam olish", "Turli ijrochilar", AccentPurple)
-)
-
-private val playlistItems = listOf(
-    PlaylistItem("Sevimlilar", 48, BgElevated),
-    PlaylistItem("Sport uchun", 21, BgElevated)
-)
-
 @Composable
 fun HomeScreen(
     onOpenNowPlaying: () -> Unit,
     onOpenPlaylists: () -> Unit,
-    onOpenSearch: () -> Unit
+    onOpenSearch: () -> Unit,
+    onRequestPermissions: () -> Unit
 ) {
+    val context = LocalContext.current
+    val audioGranted by PermissionsState.audioGranted
+    val playerState by PlayerController.state.collectAsState()
+
+    var songs by remember { mutableStateOf<List<Song>>(emptyList()) }
+
+    // Ruxsat berilgan paytda (yoki ekran birinchi ochilganda, agar allaqachon
+    // berilgan bo'lsa) qurilmadan qo'shiqlarni skanerlaymiz.
+    LaunchedEffect(audioGranted) {
+        songs = if (audioGranted) MusicLibrary.loadSongs(context) else emptyList()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -94,104 +98,109 @@ fun HomeScreen(
             Text("Qo'shiq, ijrochi qidirish", color = TextSecondary, fontSize = 14.sp)
         }
 
-        // So'nggi tinglangan
-        Text(
-            "So'nggi tinglangan",
-            color = TextPrimary,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 12.dp)
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(recentItems) { item ->
-                Column(
-                    modifier = Modifier
-                        .width(104.dp)
-                        .clickableNoRipple { onOpenNowPlaying() }
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(104.dp)
-                            .background(item.color, RoundedCornerShape(14.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = BgBase, modifier = Modifier.size(32.dp))
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(item.title, color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(item.artist, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
-                }
-            }
-        }
-
-        // Pleylistlar
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Pleylistlaringiz", color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "Barchasi",
-                color = TextSecondary,
-                fontSize = 12.5.sp,
-                modifier = Modifier.clickableNoRipple { onOpenPlaylists() }
-            )
-        }
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
-            playlistItems.forEach { pl ->
+        if (!audioGranted) {
+            // Ruxsat hali berilmagan — qo'shiqlar o'rniga tushuntirish kartasi.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Filled.FolderOff, contentDescription = null, tint = TextMuted, modifier = Modifier.size(42.dp))
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Qo'shiqlaringizni ko'rsatish uchun fayllarga kirish ruxsati kerak",
+                    color = TextSecondary,
+                    fontSize = 14.sp,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Spacer(Modifier.height(16.dp))
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp)
-                        .clickableNoRipple { onOpenPlaylists() },
-                    verticalAlignment = Alignment.CenterVertically
+                        .background(AccentOrange, RoundedCornerShape(999.dp))
+                        .clickableNoRipple { onRequestPermissions() }
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
                 ) {
-                    Box(
+                    Text("Ruxsat berish", color = BgBase, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        } else if (songs.isEmpty()) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextMuted, modifier = Modifier.size(42.dp))
+                Spacer(Modifier.height(14.dp))
+                Text("Telefoningizda musiqa fayli topilmadi", color = TextSecondary, fontSize = 14.sp)
+            }
+        } else {
+            // Haqiqiy qo'shiqlar ro'yxati
+            Text(
+                "Qurilmangizdagi qo'shiqlar",
+                color = TextPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp)
+            )
+            LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
+                itemsIndexed(songs) { index, song ->
+                    Row(
                         modifier = Modifier
-                            .size(52.dp)
-                            .background(BgElevated, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp)
+                            .clickableNoRipple {
+                                PlayerController.playQueue(context, songs, index)
+                                onOpenNowPlaying()
+                            },
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(pl.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text("${pl.count} ta qo'shiq", color = TextSecondary, fontSize = 12.sp)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(BgElevated, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
+                        }
                     }
                 }
             }
         }
 
-        // Mini-pleyer paneli (pastda doim ko'rinadi)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(62.dp)
-                .background(BgElevated)
-                .clickableNoRipple { onOpenNowPlaying() }
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
+        // Mini-pleyer paneli — faqat biror qo'shiq tanlangan bo'lsa ko'rinadi
+        playerState.currentSong?.let { song ->
+            Row(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(AccentOrange, RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .background(BgElevated)
+                    .clickableNoRipple { onOpenNowPlaying() }
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = BgBase, modifier = Modifier.size(18.dp))
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(AccentOrange, RoundedCornerShape(9.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = BgBase, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(song.title, color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text(song.artist, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
+                }
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Ijro etish", tint = TextPrimary)
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Yurak yo'llari", color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text("Sevara Nazarova", color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
-            }
-            Icon(Icons.Filled.PlayArrow, contentDescription = "Ijro etish", tint = TextPrimary)
         }
 
         BottomNavBar(current = NavTab.HOME, accent = AccentOrange) { tab ->
