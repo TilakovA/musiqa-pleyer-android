@@ -42,7 +42,7 @@ jobs:
 
       - name: To'g'ridan-to'g'ri yuklab olinadigan link (GitHub Release)
         if: github.event_name == 'push'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest-apk
           name: "Musiqa Pleyer — oxirgi APK"
