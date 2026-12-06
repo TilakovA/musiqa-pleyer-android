@@ -8,7 +8,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -18,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -156,27 +159,46 @@ fun HomeScreen(
             )
             LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
                 itemsIndexed(songs) { index, song ->
+                    val isCurrent = playerState.currentSong?.id == song.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                            .background(
+                                if (isCurrent) AccentOrange.copy(alpha = 0.12f) else Color.Transparent,
+                                RoundedCornerShape(10.dp)
+                            )
                             .clickableNoRipple {
-                                PlayerController.playQueue(context, songs, index)
+                                if (isCurrent) {
+                                    PlayerController.togglePlayPause(context)
+                                } else {
+                                    PlayerController.playQueue(context, songs, index)
+                                }
                                 onOpenNowPlaying()
-                            },
+                            }
+                            .padding(vertical = 8.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .background(BgElevated, RoundedCornerShape(10.dp)),
+                                .background(if (isCurrent) AccentOrange else BgElevated, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                            if (isCurrent) {
+                                Icon(Icons.Filled.GraphicEq, contentDescription = "Hozir ijro etilmoqda", tint = BgBase, modifier = Modifier.size(20.dp))
+                            } else {
+                                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                            }
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                song.title,
+                                color = if (isCurrent) AccentOrange else TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
                             Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                         }
                         Icon(
@@ -205,14 +227,22 @@ fun HomeScreen(
                         .background(AccentOrange, RoundedCornerShape(9.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = BgBase, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = BgBase, modifier = Modifier.size(18.dp))
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(song.artist, color = TextSecondary, fontSize = 11.5.sp, maxLines = 1)
+                    Text(
+                        if (playerState.isPlaying) "Ijro etilmoqda — ${song.artist}" else "To'xtatilgan — ${song.artist}",
+                        color = TextSecondary, fontSize = 11.5.sp, maxLines = 1
+                    )
                 }
-                Icon(Icons.Filled.PlayArrow, contentDescription = "Ijro etish", tint = TextPrimary)
+                Icon(
+                    if (playerState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    contentDescription = if (playerState.isPlaying) "To'xtatish" else "Ijro etish",
+                    tint = TextPrimary,
+                    modifier = Modifier.size(26.dp).clickableNoRipple { PlayerController.togglePlayPause(context) }
+                )
             }
         }
 

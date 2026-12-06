@@ -11,6 +11,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
@@ -53,6 +54,7 @@ fun SearchScreen(
     val context = LocalContext.current
     val keyboard = LocalSoftwareKeyboardController.current
     val audioGranted by PermissionsState.audioGranted
+    val playerState by PlayerController.state.collectAsState()
     val allSongs by LibraryState.songs
     val genreMap by LibraryState.genreMap
     val genres by LibraryState.genres
@@ -172,26 +174,39 @@ fun SearchScreen(
                     )
                     LazyColumn {
                         items(results) { song ->
+                            val isCurrent = playerState.currentSong?.id == song.id
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 8.dp)
+                                    .background(
+                                        if (isCurrent) AccentOrange.copy(alpha = 0.12f) else Color.Transparent,
+                                        RoundedCornerShape(10.dp)
+                                    )
                                     .clickableNoRipple {
                                         commitSearch()
-                                        PlayerController.playQueue(context, results, results.indexOf(song))
+                                        if (isCurrent) {
+                                            PlayerController.togglePlayPause(context)
+                                        } else {
+                                            PlayerController.playQueue(context, results, results.indexOf(song))
+                                        }
                                         onOpenNowPlaying()
-                                    },
+                                    }
+                                    .padding(vertical = 8.dp, horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
-                                    modifier = Modifier.size(44.dp).background(BgElevated, RoundedCornerShape(10.dp)),
+                                    modifier = Modifier.size(44.dp).background(if (isCurrent) AccentOrange else BgElevated, RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                    if (isCurrent) {
+                                        Icon(Icons.Filled.GraphicEq, contentDescription = "Hozir ijro etilmoqda", tint = BgBase, modifier = Modifier.size(18.dp))
+                                    } else {
+                                        Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Text(song.title, color = if (isCurrent) AccentOrange else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                     Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                                 }
                                 Icon(

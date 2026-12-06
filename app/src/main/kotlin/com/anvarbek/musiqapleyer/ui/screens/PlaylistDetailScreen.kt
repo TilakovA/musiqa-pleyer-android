@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -19,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -40,6 +42,7 @@ fun PlaylistDetailScreen(
     val playlists by PlaylistStore.playlists
     val playlist = playlists.firstOrNull { it.id == playlistId }
     val allSongs by LibraryState.songs
+    val playerState by PlayerController.state.collectAsState()
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showAddSongsDialog by remember { mutableStateOf(false) }
 
@@ -132,25 +135,38 @@ fun PlaylistDetailScreen(
         } else {
             LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
                 itemsIndexed(songsInPlaylist) { index, song ->
+                    val isCurrent = playerState.currentSong?.id == song.id
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp)
+                            .background(
+                                if (isCurrent) AccentOrange.copy(alpha = 0.12f) else Color.Transparent,
+                                RoundedCornerShape(10.dp)
+                            )
                             .clickableNoRipple {
-                                PlayerController.playQueue(context, songsInPlaylist, index)
+                                if (isCurrent) {
+                                    PlayerController.togglePlayPause(context)
+                                } else {
+                                    PlayerController.playQueue(context, songsInPlaylist, index)
+                                }
                                 onOpenNowPlaying()
-                            },
+                            }
+                            .padding(vertical = 8.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
-                            modifier = Modifier.size(48.dp).background(BgElevated, RoundedCornerShape(10.dp)),
+                            modifier = Modifier.size(48.dp).background(if (isCurrent) AccentOrange else BgElevated, RoundedCornerShape(10.dp)),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                            if (isCurrent) {
+                                Icon(Icons.Filled.GraphicEq, contentDescription = "Hozir ijro etilmoqda", tint = BgBase, modifier = Modifier.size(20.dp))
+                            } else {
+                                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                            }
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(song.title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(song.title, color = if (isCurrent) AccentOrange else TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                         }
                         Icon(
