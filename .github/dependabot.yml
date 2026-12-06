@@ -1,0 +1,18 @@
+version: 2
+updates:
+  # Gradle bog'liqliklari (Kotlin, Jetpack Compose, AndroidX va h.k.) uchun
+  # xavfsizlik va versiya yangilanishlarini avtomatik tekshirib, Pull
+  # Request ochib beradi.
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # GitHub Actions workflow'laridagi (build-apk.yml) action versiyalarini
+  # yangilab turadi — CI xavfsizligi uchun muhim.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5

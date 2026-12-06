@@ -5,13 +5,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlaylistPlay
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +26,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.PlaylistStore
+import com.anvarbek.musiqapleyer.prefs.ThemeMode
+import com.anvarbek.musiqapleyer.prefs.ThemePrefs
 import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
@@ -37,9 +44,41 @@ fun ProfileScreen(
     val savedName by UserPrefs.userName
     val songs by LibraryState.songs
     val playlists by PlaylistStore.playlists
+    val themeMode by ThemePrefs.mode
 
     var nameInput by remember(savedName) { mutableStateOf(savedName) }
     var isEditing by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            containerColor = BgElevated,
+            title = { Text("Mavzuni tanlang", color = TextPrimary) },
+            text = {
+                Column {
+                    ThemeOptionRow(
+                        label = "Kunduzgi",
+                        selected = themeMode == ThemeMode.LIGHT,
+                        onClick = { ThemePrefs.setMode(context, ThemeMode.LIGHT) }
+                    )
+                    ThemeOptionRow(
+                        label = "Qorong'u",
+                        selected = themeMode == ThemeMode.DARK,
+                        onClick = { ThemePrefs.setMode(context, ThemeMode.DARK) }
+                    )
+                    ThemeOptionRow(
+                        label = "Tizim sozlamasiga mos",
+                        selected = themeMode == ThemeMode.SYSTEM,
+                        onClick = { ThemePrefs.setMode(context, ThemeMode.SYSTEM) }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) { Text("Yopish", color = AccentOrange) }
+            }
+        )
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(BgBase)) {
 
@@ -123,6 +162,37 @@ fun ProfileScreen(
                     label = "Pleylist"
                 )
             }
+
+            Spacer(Modifier.height(32.dp))
+
+            Text(
+                "Sozlamalar",
+                color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 10.dp)
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(BgElevated, RoundedCornerShape(14.dp))
+                    .clickableNoRipple { showThemeDialog = true }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.DarkMode, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Mavzu", color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when (themeMode) {
+                            ThemeMode.LIGHT -> "Kunduzgi"
+                            ThemeMode.DARK -> "Qorong'u"
+                            ThemeMode.SYSTEM -> "Tizim sozlamasiga mos"
+                        },
+                        color = TextSecondary, fontSize = 12.5.sp
+                    )
+                }
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = TextMuted)
+            }
         }
 
         BottomNavBar(current = NavTab.PROFILE, accent = AccentOrange) { tab ->
@@ -132,6 +202,22 @@ fun ProfileScreen(
                 NavTab.LIBRARY -> onOpenPlaylists()
                 NavTab.PROFILE -> {}
             }
+        }
+    }
+}
+
+@Composable
+private fun ThemeOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickableNoRipple(onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = TextPrimary, fontSize = 14.5.sp, modifier = Modifier.weight(1f))
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = "Tanlangan", tint = AccentOrange, modifier = Modifier.size(18.dp))
         }
     }
 }

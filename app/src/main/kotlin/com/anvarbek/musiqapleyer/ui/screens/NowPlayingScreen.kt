@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -161,10 +163,30 @@ fun NowPlayingScreen(onBack: () -> Unit) {
         label = "pulse"
     )
 
+    var swipeAccum by remember { mutableStateOf(0f) }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0E1013))
+            .pointerInput(playerState.queue.size) {
+                detectHorizontalDragGestures(
+                    onDragStart = { swipeAccum = 0f },
+                    onHorizontalDrag = { change, dragAmount ->
+                        change.consume()
+                        swipeAccum += dragAmount
+                    },
+                    onDragEnd = {
+                        val threshold = 110f
+                        when {
+                            swipeAccum <= -threshold -> PlayerController.next(context)
+                            swipeAccum >= threshold -> PlayerController.previous(context)
+                        }
+                        swipeAccum = 0f
+                    },
+                    onDragCancel = { swipeAccum = 0f }
+                )
+            }
     ) {
         AnimatedVisualizerBackground(accent = accent, shift = blobShift)
 

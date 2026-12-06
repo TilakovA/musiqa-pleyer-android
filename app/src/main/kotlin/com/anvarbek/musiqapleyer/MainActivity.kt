@@ -10,6 +10,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
 import com.anvarbek.musiqapleyer.playback.MediaDeleteCoordinator
+import com.anvarbek.musiqapleyer.prefs.ThemePrefs
 import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.MusiqaPleyerApp
 import com.anvarbek.musiqapleyer.ui.theme.MusiqaPleyerTheme
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
         PermissionsState.refresh(this)
         UserPrefs.load(this)
+        ThemePrefs.load(this)
         PlaylistStore.load(this)
         MediaDeleteCoordinator.registerLauncher { intentSender ->
             deleteIntentLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
