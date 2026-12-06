@@ -1,8 +1,11 @@
 package com.anvarbek.musiqapleyer.data
 
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Context
+import android.os.Build
 import android.provider.MediaStore
+import com.anvarbek.musiqapleyer.playback.MediaDeleteCoordinator
 
 /**
  * Telefon xotirasidagi musiqa fayllarini MediaStore orqali topadi.
@@ -91,5 +94,33 @@ object MusicLibrary {
         }
 
         return songIdToGenre
+    }
+
+    /**
+     * Qo'shiqni qurilmadan butunlay o'chiradi (MediaStore orqali).
+     * Android 10+ da tizim ba'zan ruxsat so'rash uchun dialog chiqarishi
+     * mumkin — bu holatda [MediaDeleteCoordinator] orqali so'raladi va
+     * natija kelgach qayta urinib ko'riladi.
+     */
+    fun deleteSong(context: Context, song: Song, onResult: (Boolean) -> Unit) {
+        try {
+            val rows = context.contentResolver.delete(song.uri, null, null)
+            onResult(rows > 0)
+        } catch (e: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && e is RecoverableSecurityException) {
+                MediaDeleteCoordinator.requestDelete(
+                    intentSender = e.userAction.actionIntent.intentSender,
+                    onGranted = {
+                        val rows = runCatching { context.contentResolver.delete(song.uri, null, null) }.getOrDefault(0)
+                        onResult(rows > 0)
+                    },
+                    onDenied = { onResult(false) }
+                )
+            } else {
+                onResult(false)
+            }
+        } catch (e: Exception) {
+            onResult(false)
+        }
     }
 }

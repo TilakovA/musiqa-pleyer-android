@@ -1,5 +1,9 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -10,11 +14,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.LibraryState
+import com.anvarbek.musiqapleyer.data.MusicLibrary
 import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.playback.PlayerController
 import com.anvarbek.musiqapleyer.playback.RepeatMode as PlayerRepeatMode
@@ -57,6 +67,82 @@ fun NowPlayingScreen(onBack: () -> Unit) {
     val isFavorite = song?.let { PlaylistStore.isFavorite(it.id) } ?: false
     // playlists o'zgarishini kuzatish uchun ishlatiladi (yoqtirish holatini yangilash)
     @Suppress("UNUSED_EXPRESSION") playlists
+
+    var showMenu by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var showDetailsDialog by remember { mutableStateOf(false) }
+
+    fun shareSong(targetSong: com.anvarbek.musiqapleyer.data.Song) {
+        runCatching {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "audio/*"
+                putExtra(Intent.EXTRA_STREAM, targetSong.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Qo'shiqni ulashish"))
+        }.onFailure {
+            Toast.makeText(context, "Ulashib bo'lmadi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun openAppSettings() {
+        runCatching {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", context.packageName, null)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    fun deleteCurrentSong(targetSong: com.anvarbek.musiqapleyer.data.Song) {
+        MusicLibrary.deleteSong(context, targetSong) { success ->
+            if (success) {
+                PlaylistStore.removeSongFromAllPlaylists(context, targetSong.id)
+                PlayerController.removeFromQueue(context, targetSong.id)
+                LibraryState.refresh(context)
+                Toast.makeText(context, "Qo'shiq o'chirildi", Toast.LENGTH_SHORT).show()
+                if (PlayerController.state.value.currentSong == null) onBack()
+            } else {
+                Toast.makeText(context, "Qo'shiqni o'chirib bo'lmadi", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    if (showDeleteDialog && song != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            containerColor = BgElevated,
+            title = { Text("Qo'shiqni o'chirish?", color = TextPrimary) },
+            text = { Text("\"${song.title}\" telefoningizdan butunlay o'chiriladi. Bu amalni ortga qaytarib bo'lmaydi.", color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    deleteCurrentSong(song)
+                }) { Text("O'chirish", color = AccentOrange) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Bekor qilish", color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showDetailsDialog && song != null) {
+        AlertDialog(
+            onDismissRequest = { showDetailsDialog = false },
+            containerColor = BgElevated,
+            title = { Text("Qo'shiq haqida", color = TextPrimary) },
+            text = {
+                Column {
+                    DetailRow("Nomi", song.title)
+                    DetailRow("Ijrochi", song.artist)
+                    DetailRow("Davomiyligi", formatTime(song.durationMs))
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDetailsDialog = false }) { Text("Yopish", color = AccentOrange) }
+            }
+        )
+    }
 
     val accent = AccentOrange
     val infinite = rememberInfiniteTransition(label = "now-playing")
@@ -97,8 +183,51 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                     Text("IJRO ETILMOQDA", color = TextSecondary, fontSize = 11.sp)
                     Text(song?.title ?: "Hech narsa tanlanmagan", color = TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                 }
-                IconButton(onClick = { /* ko'proq */ }) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextPrimary)
+                Box {
+                    IconButton(onClick = { showMenu = true }) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextPrimary)
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        containerColor = BgElevated
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("O'chirish", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = TextPrimary) },
+                            enabled = song != null,
+                            onClick = {
+                                showMenu = false
+                                showDeleteDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ulashish", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null, tint = TextPrimary) },
+                            enabled = song != null,
+                            onClick = {
+                                showMenu = false
+                                song?.let { shareSong(it) }
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Qo'shiq haqida", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null, tint = TextPrimary) },
+                            enabled = song != null,
+                            onClick = {
+                                showMenu = false
+                                showDetailsDialog = true
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sozlamalar", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null, tint = TextPrimary) },
+                            onClick = {
+                                showMenu = false
+                                openAppSettings()
+                            }
+                        )
+                    }
                 }
             }
 
@@ -215,6 +344,15 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** "Qo'shiq haqida" oynasidagi bitta ma'lumot qatori. */
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.width(110.dp))
+        Text(value, color = TextPrimary, fontSize = 13.sp)
     }
 }
 

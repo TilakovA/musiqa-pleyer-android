@@ -1,12 +1,15 @@
 package com.anvarbek.musiqapleyer
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
+import com.anvarbek.musiqapleyer.playback.MediaDeleteCoordinator
 import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.MusiqaPleyerApp
 import com.anvarbek.musiqapleyer.ui.theme.MusiqaPleyerTheme
@@ -22,6 +25,13 @@ class MainActivity : ComponentActivity() {
         PermissionsState.refresh(this)
     }
 
+    // Qo'shiqni o'chirish uchun tizim so'ragan maxsus ruxsat dialogi natijasi.
+    private val deleteIntentLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        MediaDeleteCoordinator.onPermissionResult(result.resultCode == Activity.RESULT_OK)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -29,6 +39,9 @@ class MainActivity : ComponentActivity() {
         PermissionsState.refresh(this)
         UserPrefs.load(this)
         PlaylistStore.load(this)
+        MediaDeleteCoordinator.registerLauncher { intentSender ->
+            deleteIntentLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+        }
         if (!PermissionsState.audioGranted.value || !PermissionsState.notificationGranted.value) {
             permissionLauncher.launch(PermissionsState.permissionsToRequest())
         }

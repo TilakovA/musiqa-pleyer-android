@@ -117,6 +117,40 @@ object PlayerController {
         updateService(context)
     }
 
+    /** Ijroni to'xtatib, pleyerni butunlay tozalaydi (masalan, qo'shiq o'chirilganda). */
+    fun stop(context: Context) {
+        releasePlayer()
+        _state.value = PlayerState()
+        context.startService(Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_STOP))
+    }
+
+    /**
+     * Qo'shiq telefondan o'chirilganda navbatdan ham olib tashlaydi.
+     * Agar bu hozir chalinayotgan qo'shiq bo'lsa, navbatdagi keyingisiga
+     * o'tadi; navbat butunlay bo'shab qolsa, pleyer to'liq to'xtaydi.
+     */
+    fun removeFromQueue(context: Context, songId: Long) {
+        val s = _state.value
+        val removedIndex = s.queue.indexOfFirst { it.id == songId }
+        if (removedIndex == -1) return
+
+        val newQueue = s.queue.filterNot { it.id == songId }
+        if (newQueue.isEmpty()) {
+            stop(context)
+            return
+        }
+
+        val wasCurrent = removedIndex == s.currentIndex
+        val newIndex = when {
+            removedIndex < s.currentIndex -> s.currentIndex - 1
+            else -> s.currentIndex.coerceAtMost(newQueue.size - 1)
+        }
+        _state.value = s.copy(queue = newQueue, currentIndex = newIndex)
+        if (wasCurrent) {
+            playCurrent(context)
+        }
+    }
+
     private fun pickNextIndex(s: PlayerState): Int {
         if (s.isShuffle) return randomIndexExcluding(s.queue.size, s.currentIndex)
         return (s.currentIndex + 1).let { if (it >= s.queue.size) 0 else it }

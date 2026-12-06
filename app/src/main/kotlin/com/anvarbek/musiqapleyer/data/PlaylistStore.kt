@@ -75,6 +75,12 @@ object PlaylistStore {
         persist(context)
     }
 
+    /** Qo'shiq telefondan o'chirilganda uni BARCHA pleylistlardan ham olib tashlaydi. */
+    fun removeSongFromAllPlaylists(context: Context, songId: Long) {
+        playlists.value = playlists.value.map { pl -> pl.copy(songIds = pl.songIds - songId) }
+        persist(context)
+    }
+
     private fun persist(context: Context) {
         val array = JSONArray()
         playlists.value.forEach { pl ->
