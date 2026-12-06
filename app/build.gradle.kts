@@ -64,7 +64,7 @@ dependencies {
 
     // Musiqa chalish davomida bildirishnoma (MediaStyle) va MediaSession uchun.
     implementation("androidx.media:media:1.7.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
