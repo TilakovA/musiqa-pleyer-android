@@ -8,6 +8,9 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import com.anvarbek.musiqapleyer.MainActivity
 import com.anvarbek.musiqapleyer.R
@@ -20,13 +23,15 @@ import kotlinx.coroutines.launch
 
 /**
  * Musiqa background'da (ilova ekrani yopiq bo'lsa ham) chalinishda davom
- * etishi va foydalanuvchiga "hozir nima chalinyapti" bildirishnomasini
- * ko'rsatish uchun foreground xizmat.
+ * etishi, foydalanuvchiga "hozir nima chalinyapti" bildirishnomasini
+ * ko'rsatishi va — MediaSessionCompat orqali — bildirishnoma hamda
+ * TELEFON BLOKLASH EKRANIDA ham play/pause/keyingi/oldingi tugmalarini
+ * boshqarib bo'lishi uchun foreground xizmat.
  *
- * Haqiqiy audio ijrosi [PlayerController] ichida ketadi — bu xizmat faqat
- * uning holatini kuzatib, bildirishnomani yangilab turadi va
- * bildirishnomadagi tugmalar bosilganda buyruqni [PlayerController]'ga
- * uzatadi.
+ * Haqiqiy audio ijrosi [PlayerController] ichida ketadi — bu xizmat uning
+ * holatini kuzatib, MediaSession va bildirishnomani yangilab turadi hamda
+ * tizimdan (bildirishnoma, bloklash ekrani, quloqchin tugmasi) kelgan
+ * buyruqlarni [PlayerController]'ga uzatadi.
  */
 class PlaybackService : Service() {
 
@@ -42,12 +47,16 @@ class PlaybackService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observeJob: Job? = null
+    private lateinit var mediaSession: MediaSessionCompat
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannelIfNeeded()
+        setupMediaSession()
+
         observeJob = serviceScope.launch {
             PlayerController.state.collectLatest { state ->
+                updateMediaSession(state)
                 if (state.currentSong == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
@@ -57,13 +66,63 @@ class PlaybackService : Service() {
         }
     }
 
+    private fun setupMediaSession() {
+        mediaSession = MediaSessionCompat(this, "MusiqaPleyerSession").apply {
+            setSessionActivity(
+                PendingIntent.getActivity(
+                    this@PlaybackService, 0,
+                    Intent(this@PlaybackService, MainActivity::class.java),
+                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                )
+            )
+            setCallback(object : MediaSessionCompat.Callback() {
+                // Bu callback'lar bildirishnoma, TELEFON BLOKLASH EKRANI va
+                // quloqchin/Bluetooth tugmalaridan kelgan buyruqlarni ushlaydi.
+                override fun onPlay() = PlayerController.play(this@PlaybackService)
+                override fun onPause() = PlayerController.pause(this@PlaybackService)
+                override fun onSkipToNext() = PlayerController.next(this@PlaybackService)
+                override fun onSkipToPrevious() = PlayerController.previous(this@PlaybackService)
+                override fun onSeekTo(pos: Long) = PlayerController.seekTo(this@PlaybackService, pos)
+                override fun onStop() = PlayerController.pause(this@PlaybackService)
+            })
+            isActive = true
+        }
+    }
+
+    private fun updateMediaSession(state: PlayerState) {
+        val song = state.currentSong
+
+        mediaSession.setMetadata(
+            MediaMetadataCompat.Builder()
+                .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song?.title ?: "")
+                .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, song?.artist ?: "")
+                .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, state.durationMs)
+                .build()
+        )
+
+        val playbackState = if (state.isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+        mediaSession.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setActions(
+                    PlaybackStateCompat.ACTION_PLAY or
+                        PlaybackStateCompat.ACTION_PAUSE or
+                        PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                        PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                        PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                        PlaybackStateCompat.ACTION_SEEK_TO
+                )
+                .setState(playbackState, state.positionMs, 1f)
+                .build()
+        )
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> PlayerController.togglePlayPause(this)
             ACTION_NEXT -> PlayerController.next(this)
             ACTION_PREV -> PlayerController.previous(this)
             ACTION_STOP -> {
-                PlayerController.togglePlayPause(this)
+                PlayerController.pause(this)
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -80,6 +139,8 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         observeJob?.cancel()
+        mediaSession.isActive = false
+        mediaSession.release()
     }
 
     private fun buildNotification(): Notification {
@@ -113,11 +174,14 @@ class PlaybackService : Service() {
             .setContentIntent(contentIntent)
             .setOngoing(state.isPlaying)
             .setOnlyAlertOnce(true)
+            // Telefon qulflangan bo'lsa ham to'liq ko'rinishi va boshqarilishi uchun.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(android.R.drawable.ic_media_previous, "Oldingi", actionPendingIntent(ACTION_PREV))
             .addAction(playPauseIcon, "Ijro/To'xtatish", actionPendingIntent(ACTION_PLAY_PAUSE))
             .addAction(android.R.drawable.ic_media_next, "Keyingi", actionPendingIntent(ACTION_NEXT))
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
+                    .setMediaSession(mediaSession.sessionToken)
                     .setShowActionsInCompactView(0, 1, 2)
             )
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -132,6 +196,7 @@ class PlaybackService : Service() {
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
                 description = "Hozir chalinayotgan qo'shiq haqida bildirishnoma"
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)

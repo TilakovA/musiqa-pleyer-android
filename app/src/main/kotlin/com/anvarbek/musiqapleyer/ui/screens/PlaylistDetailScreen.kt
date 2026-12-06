@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -25,6 +26,7 @@ import androidx.compose.ui.unit.sp
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.playback.PlayerController
+import com.anvarbek.musiqapleyer.ui.components.PickSongsDialog
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
 
@@ -39,6 +41,7 @@ fun PlaylistDetailScreen(
     val playlist = playlists.firstOrNull { it.id == playlistId }
     val allSongs by LibraryState.songs
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showAddSongsDialog by remember { mutableStateOf(false) }
 
     val songsInPlaylist = remember(playlist, allSongs) {
         val ids = playlist?.songIds ?: emptyList()
@@ -64,6 +67,14 @@ fun PlaylistDetailScreen(
         )
     }
 
+    if (showAddSongsDialog && playlist != null) {
+        PickSongsDialog(
+            playlistId = playlist.id,
+            playlistTitle = playlist.title,
+            onDismiss = { showAddSongsDialog = false }
+        )
+    }
+
     Column(modifier = Modifier.fillMaxSize().background(BgBase)) {
 
         Row(
@@ -79,6 +90,9 @@ fun PlaylistDetailScreen(
                 modifier = Modifier.weight(1f)
             )
             if (playlist != null) {
+                IconButton(onClick = { showAddSongsDialog = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Qo'shiq qo'shish", tint = AccentOrange)
+                }
                 IconButton(onClick = { showDeleteDialog = true }) {
                     Icon(Icons.Filled.Delete, contentDescription = "O'chirish", tint = TextMuted)
                 }
@@ -101,10 +115,19 @@ fun PlaylistDetailScreen(
                 Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextMuted, modifier = Modifier.size(42.dp))
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "Bu yerda hali qo'shiq yo'q. Bosh sahifa yoki Qidiruvda qo'shiq yonidagi \"⋮\" tugmasidan shu pleylistga qo'shing.",
+                    "Bu yerda hali qo'shiq yo'q.",
                     color = TextSecondary, fontSize = 13.5.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier
+                        .background(AccentOrange, RoundedCornerShape(999.dp))
+                        .clickableNoRipple { showAddSongsDialog = true }
+                        .padding(horizontal = 24.dp, vertical = 12.dp)
+                ) {
+                    Text("Qo'shiq qo'shish", color = BgBase, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         } else {
             LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {

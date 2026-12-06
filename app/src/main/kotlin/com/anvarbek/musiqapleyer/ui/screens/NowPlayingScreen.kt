@@ -8,9 +8,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,7 +29,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.playback.PlayerController
+import com.anvarbek.musiqapleyer.playback.RepeatMode as PlayerRepeatMode
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
 import kotlin.math.sin
@@ -47,7 +52,11 @@ import java.util.Locale
 fun NowPlayingScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val playerState by PlayerController.state.collectAsState()
+    val playlists by PlaylistStore.playlists
     val song = playerState.currentSong
+    val isFavorite = song?.let { PlaylistStore.isFavorite(it.id) } ?: false
+    // playlists o'zgarishini kuzatish uchun ishlatiladi (yoqtirish holatini yangilash)
+    @Suppress("UNUSED_EXPRESSION") playlists
 
     val accent = AccentOrange
     val infinite = rememberInfiniteTransition(label = "now-playing")
@@ -126,29 +135,43 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                     Text(song?.title ?: "Hech narsa tanlanmagan", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                     Text(song?.artist ?: "Bosh sahifadan bir qo'shiq tanlang", color = TextSecondary, fontSize = 13.5.sp)
                 }
-                Icon(Icons.Filled.Favorite, contentDescription = "Yoqtirish", tint = accent, modifier = Modifier.size(23.dp))
+                Icon(
+                    if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Yoqtirish",
+                    tint = if (isFavorite) accent else TextMuted,
+                    modifier = Modifier.size(23.dp).clickableNoRipple {
+                        song?.let { PlaylistStore.toggleFavorite(context, it.id) }
+                    }
+                )
             }
 
-            // Progress chizig'i
+            // Progress chizig'i (sirg'anib qidirish mumkin)
             Column {
-                val progress = if (playerState.durationMs > 0) {
-                    (playerState.positionMs.toFloat() / playerState.durationMs).coerceIn(0f, 1f)
-                } else 0f
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .background(Divider, RoundedCornerShape(999.dp))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(progress)
-                            .background(accent, RoundedCornerShape(999.dp))
-                    )
-                }
-                Row(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatTime(playerState.positionMs), color = TextSecondary, fontSize = 11.5.sp)
+                var isDragging by remember { mutableStateOf(false) }
+                var dragValue by remember { mutableStateOf(0f) }
+                val durationMs = playerState.durationMs.coerceAtLeast(1L)
+                val sliderValue = if (isDragging) dragValue else playerState.positionMs.toFloat().coerceIn(0f, durationMs.toFloat())
+
+                Slider(
+                    value = sliderValue,
+                    onValueChange = {
+                        isDragging = true
+                        dragValue = it
+                    },
+                    onValueChangeFinished = {
+                        PlayerController.seekTo(context, dragValue.toLong())
+                        isDragging = false
+                    },
+                    valueRange = 0f..durationMs.toFloat(),
+                    colors = SliderDefaults.colors(
+                        thumbColor = accent,
+                        activeTrackColor = accent,
+                        inactiveTrackColor = Divider
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(20.dp)
+                )
+                Row(modifier = Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(formatTime(if (isDragging) dragValue.toLong() else playerState.positionMs), color = TextSecondary, fontSize = 11.5.sp)
                     Text(formatTime(playerState.durationMs), color = TextSecondary, fontSize = 11.5.sp)
                 }
             }
@@ -159,7 +182,11 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = "Aralash", tint = TextMuted, modifier = Modifier.size(19.dp))
+                Icon(
+                    Icons.Filled.Shuffle, contentDescription = "Aralash",
+                    tint = if (playerState.isShuffle) accent else TextMuted,
+                    modifier = Modifier.size(19.dp).clickableNoRipple { PlayerController.toggleShuffle(context) }
+                )
                 IconButton(onClick = { PlayerController.previous(context) }) {
                     Icon(Icons.Filled.SkipPrevious, contentDescription = "Oldingi qo'shiq", tint = TextPrimary, modifier = Modifier.size(28.dp))
                 }
@@ -180,7 +207,12 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 IconButton(onClick = { PlayerController.next(context) }) {
                     Icon(Icons.Filled.SkipNext, contentDescription = "Keyingi qo'shiq", tint = TextPrimary, modifier = Modifier.size(28.dp))
                 }
-                Icon(Icons.Filled.Repeat, contentDescription = "Takrorlash", tint = TextMuted, modifier = Modifier.size(19.dp))
+                Icon(
+                    if (playerState.repeatMode == PlayerRepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat,
+                    contentDescription = "Takrorlash",
+                    tint = if (playerState.repeatMode == PlayerRepeatMode.OFF) TextMuted else accent,
+                    modifier = Modifier.size(19.dp).clickableNoRipple { PlayerController.cycleRepeatMode(context) }
+                )
             }
         }
     }

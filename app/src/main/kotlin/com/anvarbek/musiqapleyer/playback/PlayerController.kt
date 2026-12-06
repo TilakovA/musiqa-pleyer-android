@@ -16,21 +16,26 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
+enum class RepeatMode { OFF, ALL, ONE }
+
 /** Pleyerning joriy holati — UI shu holatni kuzatib turadi. */
 data class PlayerState(
     val queue: List<Song> = emptyList(),
     val currentIndex: Int = -1,
     val isPlaying: Boolean = false,
     val positionMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val isShuffle: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF
 ) {
     val currentSong: Song? get() = queue.getOrNull(currentIndex)
 }
 
 /**
  * Ilovaning yagona musiqa pleyeri — Compose ekranlari ham, background
- * xizmat (PlaybackService) ham shu obyekt orqali ishlaydi, shunda qaysi
- * ekranda bo'lishidan qat'i nazar bitta qo'shiq chalinadi.
+ * xizmat (PlaybackService, shu jumladan MediaSession orqali bildirishnoma
+ * va bloklash ekrani tugmalari) ham shu obyekt orqali ishlaydi, shunda
+ * qaysi ekranda bo'lishidan qat'i nazar bitta qo'shiq chalinadi.
  */
 object PlayerController {
 
@@ -47,13 +52,9 @@ object PlayerController {
         playCurrent(context)
     }
 
-    fun togglePlayPause(context: Context) {
+    fun play(context: Context) {
         val player = mediaPlayer ?: return
-        if (player.isPlaying) {
-            player.pause()
-            _state.value = _state.value.copy(isPlaying = false)
-            stopProgressUpdates()
-        } else {
+        if (!player.isPlaying) {
             player.start()
             _state.value = _state.value.copy(isPlaying = true)
             startProgressUpdates()
@@ -61,10 +62,39 @@ object PlayerController {
         updateService(context)
     }
 
+    fun pause(context: Context) {
+        val player = mediaPlayer ?: return
+        if (player.isPlaying) {
+            player.pause()
+            _state.value = _state.value.copy(isPlaying = false)
+            stopProgressUpdates()
+        }
+        updateService(context)
+    }
+
+    fun togglePlayPause(context: Context) {
+        if (_state.value.isPlaying) pause(context) else play(context)
+    }
+
+    fun toggleShuffle(context: Context) {
+        _state.value = _state.value.copy(isShuffle = !_state.value.isShuffle)
+        updateService(context)
+    }
+
+    fun cycleRepeatMode(context: Context) {
+        val next = when (_state.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
+        }
+        _state.value = _state.value.copy(repeatMode = next)
+        updateService(context)
+    }
+
     fun next(context: Context) {
         val s = _state.value
         if (s.queue.isEmpty()) return
-        val nextIndex = (s.currentIndex + 1).let { if (it >= s.queue.size) 0 else it }
+        val nextIndex = pickNextIndex(s)
         _state.value = s.copy(currentIndex = nextIndex)
         playCurrent(context)
     }
@@ -72,7 +102,11 @@ object PlayerController {
     fun previous(context: Context) {
         val s = _state.value
         if (s.queue.isEmpty()) return
-        val prevIndex = (s.currentIndex - 1).let { if (it < 0) s.queue.size - 1 else it }
+        val prevIndex = if (s.isShuffle) {
+            randomIndexExcluding(s.queue.size, s.currentIndex)
+        } else {
+            (s.currentIndex - 1).let { if (it < 0) s.queue.size - 1 else it }
+        }
         _state.value = s.copy(currentIndex = prevIndex)
         playCurrent(context)
     }
@@ -81,6 +115,20 @@ object PlayerController {
         mediaPlayer?.seekTo(positionMs.toInt())
         _state.value = _state.value.copy(positionMs = positionMs)
         updateService(context)
+    }
+
+    private fun pickNextIndex(s: PlayerState): Int {
+        if (s.isShuffle) return randomIndexExcluding(s.queue.size, s.currentIndex)
+        return (s.currentIndex + 1).let { if (it >= s.queue.size) 0 else it }
+    }
+
+    private fun randomIndexExcluding(size: Int, exclude: Int): Int {
+        if (size <= 1) return 0
+        var idx: Int
+        do {
+            idx = (0 until size).random()
+        } while (idx == exclude)
+        return idx
     }
 
     private fun playCurrent(context: Context) {
@@ -101,7 +149,15 @@ object PlayerController {
                 updateService(appContext)
             }
             setOnCompletionListener {
-                next(appContext)
+                when (_state.value.repeatMode) {
+                    RepeatMode.ONE -> {
+                        seekTo(0)
+                        start()
+                        _state.value = _state.value.copy(isPlaying = true, positionMs = 0L)
+                        updateService(appContext)
+                    }
+                    else -> next(appContext)
+                }
             }
             prepareAsync()
         }

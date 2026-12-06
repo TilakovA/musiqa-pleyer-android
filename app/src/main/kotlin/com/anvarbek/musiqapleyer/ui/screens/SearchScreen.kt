@@ -40,16 +40,7 @@ import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
 
-private data class Genre(val title: String, val color: Color)
-
-private val genres = listOf(
-    Genre("Pop", AccentPurple),
-    Genre("Rok", AccentTeal),
-    Genre("Hip-Hop", AccentOrange),
-    Genre("Jazz", AccentYellow),
-    Genre("Elektron", Color(0xFF4C6FFF)),
-    Genre("Milliy", Color(0xFFE0607E))
-)
+private val genreColors = listOf(AccentPurple, AccentTeal, AccentOrange, AccentYellow, Color(0xFF4C6FFF), Color(0xFFE0607E))
 
 @Composable
 fun SearchScreen(
@@ -63,25 +54,34 @@ fun SearchScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val audioGranted by PermissionsState.audioGranted
     val allSongs by LibraryState.songs
+    val genreMap by LibraryState.genreMap
+    val genres by LibraryState.genres
     val recentSearches by UserPrefs.recentSearches
 
     var query by remember { mutableStateOf("") }
+    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
 
     LaunchedEffect(audioGranted) {
         if (audioGranted && allSongs.isEmpty()) LibraryState.refresh(context)
     }
 
-    val results = remember(query, allSongs) {
-        if (query.isBlank()) emptyList()
-        else allSongs.filter {
-            it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+    val isFiltering = query.isNotBlank() || selectedGenre != null
+
+    val results = remember(query, selectedGenre, allSongs, genreMap) {
+        var base = allSongs
+        selectedGenre?.let { genre -> base = base.filter { genreMap[it.id] == genre } }
+        if (query.isNotBlank()) {
+            base = base.filter {
+                it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
+            }
         }
+        base
     }
 
-    fun commitSearch(term: String = query) {
-        if (term.isNotBlank()) {
-            UserPrefs.addSearch(context, term)
+    fun commitSearch() {
+        if (query.isNotBlank()) {
+            UserPrefs.addSearch(context, query)
             keyboard?.hide()
         }
     }
@@ -131,6 +131,27 @@ fun SearchScreen(
                 Spacer(Modifier.width(10.dp))
                 Text("Bekor qilish", color = TextSecondary, fontSize = 13.5.sp, modifier = Modifier.clickableNoRipple { onCancel() })
             }
+
+            if (selectedGenre != null) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Janr:", color = TextSecondary, fontSize = 12.5.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .background(AccentOrange, RoundedCornerShape(999.dp))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(selectedGenre ?: "", color = BgBase, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Filled.Close, contentDescription = "Janr filtrini olib tashlash", tint = BgBase,
+                            modifier = Modifier.size(13.dp).clickableNoRipple { selectedGenre = null }
+                        )
+                    }
+                }
+            }
         }
 
         Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
@@ -143,7 +164,7 @@ fun SearchScreen(
                     )
                 }
 
-                query.isNotBlank() -> {
+                isFiltering -> {
                     Text(
                         if (results.isEmpty()) "Hech narsa topilmadi" else "${results.size} ta natija",
                         color = TextSecondary, fontSize = 13.sp,
@@ -183,29 +204,38 @@ fun SearchScreen(
                 }
 
                 else -> {
-                    Text(
-                        "Janrlar bo'yicha ko'rish",
-                        color = TextPrimary, fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(bottom = 12.dp)
-                    )
-                    genres.chunked(2).forEach { rowGenres ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                            rowGenres.forEachIndexed { i, g ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(end = if (i == 0) 10.dp else 0.dp)
-                                        .height(64.dp)
-                                        .background(g.color, RoundedCornerShape(12.dp))
-                                        .clickableNoRipple { query = g.title; commitSearch(g.title) }
-                                        .padding(10.dp),
-                                    contentAlignment = Alignment.BottomStart
-                                ) {
-                                    Text(g.title, color = Color(0xFF15171C), fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    if (genres.isNotEmpty()) {
+                        Text(
+                            "Janrlar bo'yicha ko'rish",
+                            color = TextPrimary, fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 12.dp)
+                        )
+                        genres.chunked(2).forEach { rowGenres ->
+                            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                                rowGenres.forEachIndexed { i, genreName ->
+                                    val color = genreColors[genres.indexOf(genreName) % genreColors.size]
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(end = if (i == 0) 10.dp else 0.dp)
+                                            .height(64.dp)
+                                            .background(color, RoundedCornerShape(12.dp))
+                                            .clickableNoRipple { selectedGenre = genreName }
+                                            .padding(10.dp),
+                                        contentAlignment = Alignment.BottomStart
+                                    ) {
+                                        Text(genreName, color = Color(0xFF15171C), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    }
                                 }
                             }
                         }
+                    } else if (audioGranted) {
+                        Text(
+                            "Qo'shiqlaringizda janr ma'lumoti topilmadi — baribir yuqoridagi qutichadan nom yoki ijrochi bo'yicha qidirsangiz bo'ladi.",
+                            color = TextSecondary, fontSize = 13.sp,
+                            modifier = Modifier.padding(bottom = 16.dp)
+                        )
                     }
 
                     if (recentSearches.isNotEmpty()) {

@@ -14,6 +14,7 @@ import java.util.UUID
 object PlaylistStore {
     private const val PREFS_NAME = "musiqa_pleyer_prefs"
     private const val KEY_PLAYLISTS = "playlists_json"
+    const val FAVORITES_TITLE = "Sevimlilar"
 
     var playlists = mutableStateOf<List<Playlist>>(emptyList())
         private set
@@ -41,6 +42,18 @@ object PlaylistStore {
     }
 
     fun findById(playlistId: String): Playlist? = playlists.value.firstOrNull { it.id == playlistId }
+
+    /** Qo'shiqni "Sevimlilar" pleylistiga qo'shadi/olib tashlaydi (yo'q bo'lsa avtomatik yaratadi). */
+    fun toggleFavorite(context: Context, songId: Long) {
+        val favorites = playlists.value.firstOrNull { it.title.equals(FAVORITES_TITLE, ignoreCase = true) }
+            ?: create(context, FAVORITES_TITLE)
+        toggleSong(context, favorites.id, songId)
+    }
+
+    fun isFavorite(songId: Long): Boolean {
+        val favorites = playlists.value.firstOrNull { it.title.equals(FAVORITES_TITLE, ignoreCase = true) }
+        return favorites?.songIds?.contains(songId) == true
+    }
 
     fun toggleSong(context: Context, playlistId: String, songId: Long) {
         playlists.value = playlists.value.map { pl ->
