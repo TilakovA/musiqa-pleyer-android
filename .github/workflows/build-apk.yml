@@ -16,7 +16,7 @@ jobs:
 
     steps:
       - name: Kodni olish
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: JDK 17 o'rnatish
         uses: actions/setup-java@v4
