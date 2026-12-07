@@ -5,7 +5,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -45,6 +47,13 @@ import com.anvarbek.musiqapleyer.ui.theme.*
 
 private val genreColors = listOf(AccentPurple, AccentTeal, AccentOrange, AccentYellow, Color(0xFF4C6FFF), Color(0xFFE0607E))
 
+// Qo'shiqlarning haqiqiy janr metama'lumoti ko'pincha ishonchsiz (fayl nomi,
+// telefon raqami va hokazo bo'lib chiqadi), shuning uchun "Janrlar bo'yicha
+// ko'rish" bo'limida faqat shu 4 ta mashhur/trenddagi qidiruv ko'rsatiladi —
+// bosilganda nomi yoki ijrochisi shu so'zni o'z ichiga olgan qo'shiqlar
+// qidiriladi (haqiqiy janr tegiga bog'liq emas).
+private val trendingSearches = listOf("Rock", "Pop", "Hip-Hop", "Jazz")
+
 @Composable
 fun SearchScreen(
     onCancel: () -> Unit,
@@ -58,12 +67,9 @@ fun SearchScreen(
     val audioGranted by PermissionsState.audioGranted
     val playerState by PlayerController.state.collectAsState()
     val allSongs by LibraryState.songs
-    val genreMap by LibraryState.genreMap
-    val genres by LibraryState.genres
     val recentSearches by UserPrefs.recentSearches
 
     var query by remember { mutableStateOf("") }
-    var selectedGenre by remember { mutableStateOf<String?>(null) }
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
     val searchFocusRequester = remember { FocusRequester() }
 
@@ -77,17 +83,16 @@ fun SearchScreen(
         keyboard?.show()
     }
 
-    val isFiltering = query.isNotBlank() || selectedGenre != null
+    val isFiltering = query.isNotBlank()
 
-    val results = remember(query, selectedGenre, allSongs, genreMap) {
-        var base = allSongs
-        selectedGenre?.let { genre -> base = base.filter { genreMap[it.id] == genre } }
-        if (query.isNotBlank()) {
-            base = base.filter {
+    val results = remember(query, allSongs) {
+        if (query.isBlank()) {
+            emptyList()
+        } else {
+            allSongs.filter {
                 it.title.contains(query, ignoreCase = true) || it.artist.contains(query, ignoreCase = true)
             }
         }
-        base
     }
 
     fun commitSearch() {
@@ -142,46 +147,28 @@ fun SearchScreen(
                 Spacer(Modifier.width(10.dp))
                 Text("Bekor qilish", color = TextSecondary, fontSize = 13.5.sp, modifier = Modifier.clickableNoRipple { onCancel() })
             }
+        }
 
-            if (selectedGenre != null) {
-                Spacer(Modifier.height(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Janr:", color = TextSecondary, fontSize = 12.5.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .background(AccentOrange, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(selectedGenre ?: "", color = BgBase, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.width(6.dp))
-                        Icon(
-                            Icons.Filled.Close, contentDescription = "Janr filtrini olib tashlash", tint = BgBase,
-                            modifier = Modifier.size(13.dp).clickableNoRipple { selectedGenre = null }
+        Box(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            when {
+                !audioGranted -> {
+                    Column(Modifier.fillMaxSize()) {
+                        Spacer(Modifier.height(40.dp))
+                        Text(
+                            "Qo'shiqlarni qidirish uchun fayllarga kirish ruxsati kerak (Bosh sahifadan bering).",
+                            color = TextSecondary, fontSize = 13.5.sp
                         )
                     }
                 }
-            }
-        }
-
-        Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
-            when {
-                !audioGranted -> {
-                    Spacer(Modifier.height(40.dp))
-                    Text(
-                        "Qo'shiqlarni qidirish uchun fayllarga kirish ruxsati kerak (Bosh sahifadan bering).",
-                        color = TextSecondary, fontSize = 13.5.sp
-                    )
-                }
 
                 isFiltering -> {
+                    Column(Modifier.fillMaxSize()) {
                     Text(
                         if (results.isEmpty()) "Hech narsa topilmadi" else "${results.size} ta natija",
                         color = TextSecondary, fontSize = 13.sp,
                         modifier = Modifier.padding(bottom = 10.dp)
                     )
-                    LazyColumn {
+                    LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         items(results) { song ->
                             val isCurrent = playerState.currentSong?.id == song.id
                             Row(
@@ -225,64 +212,63 @@ fun SearchScreen(
                             }
                         }
                     }
+                    }
                 }
 
                 else -> {
-                    if (genres.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                    ) {
                         Text(
                             "Janrlar bo'yicha ko'rish",
                             color = TextPrimary, fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
-                        genres.chunked(2).forEach { rowGenres ->
+                        trendingSearches.chunked(2).forEach { rowTerms ->
                             Row(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-                                rowGenres.forEachIndexed { i, genreName ->
-                                    val color = genreColors[genres.indexOf(genreName) % genreColors.size]
+                                rowTerms.forEachIndexed { i, term ->
+                                    val color = genreColors[trendingSearches.indexOf(term) % genreColors.size]
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .padding(end = if (i == 0) 10.dp else 0.dp)
                                             .height(64.dp)
                                             .background(color, RoundedCornerShape(12.dp))
-                                            .clickableNoRipple { selectedGenre = genreName }
+                                            .clickableNoRipple { query = term }
                                             .padding(10.dp),
                                         contentAlignment = Alignment.BottomStart
                                     ) {
-                                        Text(genreName, color = Color(0xFF15171C), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(term, color = Color(0xFF15171C), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                     }
                                 }
                             }
                         }
-                    } else if (audioGranted) {
-                        Text(
-                            "Qo'shiqlaringizda janr ma'lumoti topilmadi — baribir yuqoridagi qutichadan nom yoki ijrochi bo'yicha qidirsangiz bo'ladi.",
-                            color = TextSecondary, fontSize = 13.sp,
-                            modifier = Modifier.padding(bottom = 16.dp)
-                        )
-                    }
 
-                    if (recentSearches.isNotEmpty()) {
-                        Spacer(Modifier.height(10.dp))
-                        Text(
-                            "So'nggi qidiruvlar",
-                            color = TextPrimary, fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 6.dp)
-                        )
-                        recentSearches.forEach { term ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickableNoRipple { query = term }
-                                    .padding(vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(Icons.Filled.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
-                                Spacer(Modifier.width(12.dp))
-                                Text(term, color = Color(0xFFD7D8DE), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
-                                IconButton(onClick = { UserPrefs.removeSearch(context, term) }, modifier = Modifier.size(28.dp)) {
-                                    Icon(Icons.Filled.Close, contentDescription = "O'chirish", tint = TextMuted, modifier = Modifier.size(15.dp))
+                        if (recentSearches.isNotEmpty()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                "So'nggi qidiruvlar",
+                                color = TextPrimary, fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                            recentSearches.forEach { term ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickableNoRipple { query = term }
+                                        .padding(vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.Filled.History, contentDescription = null, tint = TextMuted, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(term, color = Color(0xFFD7D8DE), fontSize = 13.5.sp, modifier = Modifier.weight(1f))
+                                    IconButton(onClick = { UserPrefs.removeSearch(context, term) }, modifier = Modifier.size(28.dp)) {
+                                        Icon(Icons.Filled.Close, contentDescription = "O'chirish", tint = TextMuted, modifier = Modifier.size(15.dp))
+                                    }
                                 }
                             }
                         }

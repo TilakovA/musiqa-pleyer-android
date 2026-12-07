@@ -115,6 +115,18 @@ object PlayerController {
         updateService(context)
     }
 
+    /** Aniq takrorlash rejimini o'rnatadi — bildirishnoma/bloklash ekranidan kelgan buyruqlar uchun. */
+    fun setRepeatMode(context: Context, mode: RepeatMode) {
+        _state.value = _state.value.copy(repeatMode = mode)
+        updateService(context)
+    }
+
+    /** Aniq aralash (shuffle) holatini o'rnatadi — bildirishnoma/bloklash ekranidan kelgan buyruqlar uchun. */
+    fun setShuffle(context: Context, enabled: Boolean) {
+        _state.value = _state.value.copy(isShuffle = enabled)
+        updateService(context)
+    }
+
     fun next(context: Context) {
         val s = _state.value
         if (s.queue.isEmpty()) return

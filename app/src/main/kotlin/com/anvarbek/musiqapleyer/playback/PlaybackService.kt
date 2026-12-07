@@ -43,6 +43,8 @@ class PlaybackService : Service() {
         const val ACTION_NEXT = "com.anvarbek.musiqapleyer.action.NEXT"
         const val ACTION_PREV = "com.anvarbek.musiqapleyer.action.PREV"
         const val ACTION_STOP = "com.anvarbek.musiqapleyer.action.STOP"
+        const val ACTION_SHUFFLE = "com.anvarbek.musiqapleyer.action.SHUFFLE"
+        const val ACTION_REPEAT = "com.anvarbek.musiqapleyer.action.REPEAT"
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -84,6 +86,22 @@ class PlaybackService : Service() {
                 override fun onSkipToPrevious() = PlayerController.previous(this@PlaybackService)
                 override fun onSeekTo(pos: Long) = PlayerController.seekTo(this@PlaybackService, pos)
                 override fun onStop() = PlayerController.pause(this@PlaybackService)
+
+                // Android 11+ bildirishnoma/bloklash ekrani media boshqaruvida
+                // tizim o'zi chizadigan aralash/takrorlash tugmalari.
+                override fun onSetShuffleMode(shuffleMode: Int) {
+                    val enabled = shuffleMode != PlaybackStateCompat.SHUFFLE_MODE_NONE
+                    PlayerController.setShuffle(this@PlaybackService, enabled)
+                }
+
+                override fun onSetRepeatMode(repeatMode: Int) {
+                    val mapped = when (repeatMode) {
+                        PlaybackStateCompat.REPEAT_MODE_ONE -> RepeatMode.ONE
+                        PlaybackStateCompat.REPEAT_MODE_ALL, PlaybackStateCompat.REPEAT_MODE_GROUP -> RepeatMode.ALL
+                        else -> RepeatMode.OFF
+                    }
+                    PlayerController.setRepeatMode(this@PlaybackService, mapped)
+                }
             })
             isActive = true
         }
@@ -100,6 +118,17 @@ class PlaybackService : Service() {
                 .build()
         )
 
+        mediaSession.setShuffleMode(
+            if (state.isShuffle) PlaybackStateCompat.SHUFFLE_MODE_ALL else PlaybackStateCompat.SHUFFLE_MODE_NONE
+        )
+        mediaSession.setRepeatMode(
+            when (state.repeatMode) {
+                RepeatMode.OFF -> PlaybackStateCompat.REPEAT_MODE_NONE
+                RepeatMode.ALL -> PlaybackStateCompat.REPEAT_MODE_ALL
+                RepeatMode.ONE -> PlaybackStateCompat.REPEAT_MODE_ONE
+            }
+        )
+
         val playbackState = if (state.isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
         mediaSession.setPlaybackState(
             PlaybackStateCompat.Builder()
@@ -109,7 +138,9 @@ class PlaybackService : Service() {
                         PlaybackStateCompat.ACTION_PLAY_PAUSE or
                         PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                         PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
-                        PlaybackStateCompat.ACTION_SEEK_TO
+                        PlaybackStateCompat.ACTION_SEEK_TO or
+                        PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE or
+                        PlaybackStateCompat.ACTION_SET_REPEAT_MODE
                 )
                 .setState(playbackState, state.positionMs, 1f)
                 .build()
@@ -121,6 +152,8 @@ class PlaybackService : Service() {
             ACTION_PLAY_PAUSE -> PlayerController.togglePlayPause(this)
             ACTION_NEXT -> PlayerController.next(this)
             ACTION_PREV -> PlayerController.previous(this)
+            ACTION_SHUFFLE -> PlayerController.toggleShuffle(this)
+            ACTION_REPEAT -> PlayerController.cycleRepeatMode(this)
             ACTION_STOP -> {
                 PlayerController.pause(this)
                 stopForeground(STOP_FOREGROUND_REMOVE)
@@ -167,6 +200,18 @@ class PlaybackService : Service() {
             android.R.drawable.ic_media_play
         }
 
+        val shuffleIcon = R.drawable.ic_shuffle
+        val repeatIcon = when (state.repeatMode) {
+            RepeatMode.ONE -> R.drawable.ic_repeat_one
+            else -> R.drawable.ic_repeat
+        }
+        val shuffleLabel = if (state.isShuffle) "Aralash: yoqilgan" else "Aralash: o'chirilgan"
+        val repeatLabel = when (state.repeatMode) {
+            RepeatMode.OFF -> "Takrorlash: o'chirilgan"
+            RepeatMode.ALL -> "Takrorlash: barchasi"
+            RepeatMode.ONE -> "Takrorlash: bitta qo'shiq"
+        }
+
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(song?.title ?: "Musiqa Pleyer")
@@ -176,13 +221,15 @@ class PlaybackService : Service() {
             .setOnlyAlertOnce(true)
             // Telefon qulflangan bo'lsa ham to'liq ko'rinishi va boshqarilishi uchun.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(shuffleIcon, shuffleLabel, actionPendingIntent(ACTION_SHUFFLE))
             .addAction(android.R.drawable.ic_media_previous, "Oldingi", actionPendingIntent(ACTION_PREV))
             .addAction(playPauseIcon, "Ijro/To'xtatish", actionPendingIntent(ACTION_PLAY_PAUSE))
             .addAction(android.R.drawable.ic_media_next, "Keyingi", actionPendingIntent(ACTION_NEXT))
+            .addAction(repeatIcon, repeatLabel, actionPendingIntent(ACTION_REPEAT))
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)
-                    .setShowActionsInCompactView(0, 1, 2)
+                    .setShowActionsInCompactView(1, 2, 3)
             )
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
