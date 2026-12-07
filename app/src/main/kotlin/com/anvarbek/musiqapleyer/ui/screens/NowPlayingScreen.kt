@@ -9,6 +9,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,8 +44,10 @@ import androidx.compose.ui.unit.sp
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.MusicLibrary
 import com.anvarbek.musiqapleyer.data.PlaylistStore
+import com.anvarbek.musiqapleyer.data.Song
 import com.anvarbek.musiqapleyer.playback.PlayerController
 import com.anvarbek.musiqapleyer.playback.RepeatMode as PlayerRepeatMode
+import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
 import kotlin.math.sin
@@ -73,6 +77,8 @@ fun NowPlayingScreen(onBack: () -> Unit) {
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showDetailsDialog by remember { mutableStateOf(false) }
+    var showQueueDialog by remember { mutableStateOf(false) }
+    var showAddToPlaylistDialog by remember { mutableStateOf(false) }
 
     fun shareSong(targetSong: com.anvarbek.musiqapleyer.data.Song) {
         runCatching {
@@ -146,6 +152,22 @@ fun NowPlayingScreen(onBack: () -> Unit) {
         )
     }
 
+    if (showQueueDialog) {
+        QueueDialog(
+            queue = playerState.queue,
+            currentIndex = playerState.currentIndex,
+            onSelect = { index ->
+                showQueueDialog = false
+                PlayerController.playQueue(context, playerState.queue, index)
+            },
+            onDismiss = { showQueueDialog = false }
+        )
+    }
+
+    if (showAddToPlaylistDialog && song != null) {
+        AddToPlaylistDialog(song = song, onDismiss = { showAddToPlaylistDialog = false })
+    }
+
     val accent = AccentOrange
     val infinite = rememberInfiniteTransition(label = "now-playing")
 
@@ -168,7 +190,7 @@ fun NowPlayingScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0E1013))
+            .background(BgBase)
             .pointerInput(playerState.queue.size) {
                 detectHorizontalDragGestures(
                     onDragStart = { swipeAccum = 0f },
@@ -365,8 +387,83 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                     modifier = Modifier.size(19.dp).clickableNoRipple { PlayerController.cycleRepeatMode(context) }
                 )
             }
+
+            // Qo'shimcha amallar: navbat, yoqtirish, pleylistga qo'shish
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.QueueMusic, contentDescription = "Navbat",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(22.dp).clickableNoRipple { showQueueDialog = true }
+                )
+                Icon(
+                    if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Yoqtirish",
+                    tint = if (isFavorite) accent else TextSecondary,
+                    modifier = Modifier.size(22.dp).clickableNoRipple {
+                        song?.let { PlaylistStore.toggleFavorite(context, it.id) }
+                    }
+                )
+                Icon(
+                    Icons.Filled.Add, contentDescription = "Pleylistga qo'shish",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(22.dp).clickableNoRipple {
+                        if (song != null) showAddToPlaylistDialog = true
+                    }
+                )
+            }
         }
     }
+}
+
+/** Hozirgi ijro navbatini ko'rsatadigan va boshqa qo'shiqqa sakrab o'tish imkonini beruvchi oyna. */
+@Composable
+private fun QueueDialog(
+    queue: List<Song>,
+    currentIndex: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = BgElevated,
+        title = { Text("Navbat", color = TextPrimary) },
+        text = {
+            if (queue.isEmpty()) {
+                Text("Navbat bo'sh.", color = TextSecondary, fontSize = 13.sp)
+            } else {
+                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                    itemsIndexed(queue) { index, s ->
+                        val isCurrent = index == currentIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickableNoRipple { onSelect(index) }
+                                .padding(vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isCurrent) {
+                                Icon(Icons.Filled.GraphicEq, contentDescription = "Hozir ijro etilmoqda", tint = AccentOrange, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(10.dp))
+                            } else {
+                                Spacer(Modifier.width(26.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(s.title, color = if (isCurrent) AccentOrange else TextPrimary, fontSize = 14.sp, maxLines = 1)
+                                Text(s.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Yopish", color = AccentOrange) }
+        }
+    )
 }
 
 /** "Qo'shiq haqida" oynasidagi bitta ma'lumot qatori. */
@@ -412,9 +509,9 @@ private fun AnimatedVisualizerBackground(accent: Color, shift: Float) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color(0xFF0E1013).copy(alpha = 0.35f),
-                        0.55f to Color(0xFF0E1013).copy(alpha = 0.78f),
-                        1f to Color(0xFF0E1013)
+                        0f to BgBase.copy(alpha = 0.35f),
+                        0.55f to BgBase.copy(alpha = 0.78f),
+                        1f to BgBase
                     )
                 )
         )
