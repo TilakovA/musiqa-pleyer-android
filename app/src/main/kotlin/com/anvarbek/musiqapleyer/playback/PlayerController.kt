@@ -3,8 +3,12 @@ package com.anvarbek.musiqapleyer.playback
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.Song
@@ -55,6 +59,14 @@ object PlayerController {
     private var isPrepared = false
     private var pendingPlayOnReady = false
 
+    // Audio fokus — boshqa ilova (masalan, qo'ng'iroq yoki navigatsiya
+    // ovozi) ijro boshlasa, tizim bizdan fokusni so'rab oladi: shu payt
+    // musiqani to'xtatishimiz (yoki vaqtincha yo'qotilgan bo'lsa, keyin
+    // o'zi davom ettirishimiz) kerak.
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var pausedByFocusLoss = false
+
     private const val PREFS_NAME = "musiqa_pleyer_prefs"
     private const val KEY_QUEUE_IDS = "playback_queue_ids"
     private const val KEY_CURRENT_INDEX = "playback_current_index"
@@ -79,6 +91,7 @@ object PlayerController {
             return
         }
         if (!player.isPlaying) {
+            if (!requestAudioFocus(context)) return
             runCatching { player.start() }.onFailure { return }
             _state.value = _state.value.copy(isPlaying = true)
             startProgressUpdates()
@@ -94,6 +107,66 @@ object PlayerController {
             stopProgressUpdates()
         }
         updateService(context)
+    }
+
+    /** Boshqa ilova (masalan, telefon qo'ng'irog'i) tufayli vaqtincha to'xtatilgan bo'lsa, fokus qaytganda avtomatik davom etadi. */
+    private fun handleAudioFocusChange(context: Context, focusChange: Int) {
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                pausedByFocusLoss = false
+                pause(context)
+                abandonAudioFocus(context)
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                if (_state.value.isPlaying) {
+                    pausedByFocusLoss = true
+                    pause(context)
+                }
+            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                mediaPlayer?.setVolume(0.2f, 0.2f)
+            }
+            AudioManager.AUDIOFOCUS_GAIN -> {
+                mediaPlayer?.setVolume(1f, 1f)
+                if (pausedByFocusLoss) {
+                    pausedByFocusLoss = false
+                    play(context)
+                }
+            }
+        }
+    }
+
+    private fun requestAudioFocus(context: Context): Boolean {
+        val appContext = context.applicationContext
+        val am = (audioManager ?: (appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).also { audioManager = it })
+        if (audioFocusRequest == null) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            audioFocusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener { focusChange -> handleAudioFocusChange(appContext, focusChange) }
+                .build()
+        }
+        val result = am.requestAudioFocus(audioFocusRequest!!)
+        return result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    private fun abandonAudioFocus(context: Context) {
+        val req = audioFocusRequest ?: return
+        val am = (audioManager ?: (context.applicationContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager).also { audioManager = it })
+        am.abandonAudioFocusRequest(req)
+    }
+
+    private fun notifyPlaybackError(context: Context, song: Song) {
+        runCatching {
+            Toast.makeText(
+                context,
+                "\"${song.title}\" qo'shig'ini ijro etib bo'lmadi — fayl buzilgan yoki topilmagan bo'lishi mumkin.",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     fun togglePlayPause(context: Context) {
@@ -155,6 +228,8 @@ object PlayerController {
 
     /** Ijroni to'xtatib, pleyerni butunlay tozalaydi (masalan, qo'shiq o'chirilganda). */
     fun stop(context: Context) {
+        abandonAudioFocus(context)
+        pausedByFocusLoss = false
         releasePlayer()
         _state.value = PlayerState()
         context.startService(Intent(context, PlaybackService::class.java).setAction(PlaybackService.ACTION_STOP))
@@ -251,32 +326,70 @@ object PlayerController {
     private fun preparePausedAt(context: Context, song: Song, positionMs: Long) {
         val appContext = context.applicationContext
         releasePlayer()
-        mediaPlayer = MediaPlayer().apply {
-            setDataSource(appContext, song.uri)
+
+        val player = MediaPlayer()
+        val dataSourceOk = runCatching { player.setDataSource(appContext, song.uri) }.isSuccess
+        if (!dataSourceOk) {
+            player.release()
+            notifyPlaybackError(appContext, song)
+            return
+        }
+        mediaPlayer = player
+        player.apply {
             setOnPreparedListener {
                 isPrepared = true
                 seekTo(positionMs.toInt())
                 _state.value = _state.value.copy(durationMs = duration.toLong(), positionMs = positionMs)
                 if (pendingPlayOnReady) {
                     pendingPlayOnReady = false
-                    start()
-                    _state.value = _state.value.copy(isPlaying = true)
-                    startProgressUpdates()
+                    if (requestAudioFocus(appContext)) {
+                        start()
+                        _state.value = _state.value.copy(isPlaying = true)
+                        startProgressUpdates()
+                    }
                     updateService(appContext)
                 }
             }
-            setOnCompletionListener {
-                when (_state.value.repeatMode) {
-                    RepeatMode.ONE -> {
-                        seekTo(0)
-                        start()
-                        _state.value = _state.value.copy(isPlaying = true, positionMs = 0L)
-                        updateService(appContext)
-                    }
-                    else -> next(appContext)
-                }
+            setOnCompletionListener { onPlaybackCompleted(appContext) }
+            setOnErrorListener { _, _, _ ->
+                isPrepared = false
+                pendingPlayOnReady = false
+                _state.value = _state.value.copy(isPlaying = false)
+                stopProgressUpdates()
+                notifyPlaybackError(appContext, song)
+                updateService(appContext)
+                true
             }
-            prepareAsync()
+            runCatching { prepareAsync() }.onFailure { notifyPlaybackError(appContext, song) }
+        }
+    }
+
+    /**
+     * Qo'shiq tabiiy ravishda tugaganda chaqiriladi.
+     * - Takrorlash "bitta qo'shiq": o'sha qo'shiqni boshidan qayta boshlaydi.
+     * - Takrorlash "hammasi": navbatdagi qo'shiqqa o'tadi (oxirida boshiga qaytadi).
+     * - Takrorlash o'chirilgan: navbatdagi qo'shiqqa o'TMAYDI — ijro shu yerda to'xtaydi.
+     */
+    private fun onPlaybackCompleted(context: Context) {
+        when (_state.value.repeatMode) {
+            RepeatMode.ONE -> {
+                val player = mediaPlayer ?: return
+                runCatching { player.seekTo(0) }
+                if (requestAudioFocus(context)) {
+                    runCatching { player.start() }
+                    _state.value = _state.value.copy(isPlaying = true, positionMs = 0L)
+                } else {
+                    _state.value = _state.value.copy(isPlaying = false, positionMs = 0L)
+                }
+                updateService(context)
+            }
+            RepeatMode.ALL -> next(context)
+            RepeatMode.OFF -> {
+                runCatching { mediaPlayer?.seekTo(0) }
+                _state.value = _state.value.copy(isPlaying = false, positionMs = 0L)
+                stopProgressUpdates()
+                updateService(context)
+            }
         }
     }
 
@@ -305,32 +418,43 @@ object PlayerController {
         val appContext = context.applicationContext
 
         releasePlayer()
-        mediaPlayer = MediaPlayer().apply {
-            setDataSource(appContext, song.uri)
+        val player = MediaPlayer()
+        val dataSourceOk = runCatching { player.setDataSource(appContext, song.uri) }.isSuccess
+        if (!dataSourceOk) {
+            player.release()
+            notifyPlaybackError(appContext, song)
+            _state.value = _state.value.copy(isPlaying = false)
+            return
+        }
+        mediaPlayer = player
+        player.apply {
             setOnPreparedListener {
                 isPrepared = true
                 pendingPlayOnReady = false
-                start()
-                _state.value = _state.value.copy(
-                    isPlaying = true,
-                    positionMs = 0L,
-                    durationMs = duration.toLong()
-                )
-                startProgressUpdates()
+                if (requestAudioFocus(appContext)) {
+                    start()
+                    _state.value = _state.value.copy(
+                        isPlaying = true,
+                        positionMs = 0L,
+                        durationMs = duration.toLong()
+                    )
+                    startProgressUpdates()
+                } else {
+                    _state.value = _state.value.copy(isPlaying = false, positionMs = 0L, durationMs = duration.toLong())
+                }
                 updateService(appContext)
             }
-            setOnCompletionListener {
-                when (_state.value.repeatMode) {
-                    RepeatMode.ONE -> {
-                        seekTo(0)
-                        start()
-                        _state.value = _state.value.copy(isPlaying = true, positionMs = 0L)
-                        updateService(appContext)
-                    }
-                    else -> next(appContext)
-                }
+            setOnCompletionListener { onPlaybackCompleted(appContext) }
+            setOnErrorListener { _, _, _ ->
+                isPrepared = false
+                pendingPlayOnReady = false
+                _state.value = _state.value.copy(isPlaying = false)
+                stopProgressUpdates()
+                notifyPlaybackError(appContext, song)
+                updateService(appContext)
+                true
             }
-            prepareAsync()
+            runCatching { prepareAsync() }.onFailure { notifyPlaybackError(appContext, song) }
         }
         ensureServiceStarted(appContext)
     }

@@ -5,13 +5,18 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.anvarbek.musiqapleyer.MainActivity
 import com.anvarbek.musiqapleyer.R
 import kotlinx.coroutines.CoroutineScope
@@ -50,11 +55,25 @@ class PlaybackService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var observeJob: Job? = null
     private lateinit var mediaSession: MediaSessionCompat
+    private var noisyReceiverRegistered = false
+
+    // Simli yoki Bluetooth quloqchin uzilganda (yoki quloqchindan
+    // dinamikka avtomatik almashganda) tizim shu broadcast'ni yuboradi —
+    // musiqani darhol pauza qilamiz, aks holda u hammaga eshitiladigan
+    // tovush balandligida telefon dinamigidan chiqib ketadi.
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                PlayerController.pause(this@PlaybackService)
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannelIfNeeded()
         setupMediaSession()
+        registerNoisyReceiver()
 
         observeJob = serviceScope.launch {
             PlayerController.state.collectLatest { state ->
@@ -65,6 +84,19 @@ class PlaybackService : Service() {
                     startForeground(NOTIFICATION_ID, buildNotification())
                 }
             }
+        }
+    }
+
+    private fun registerNoisyReceiver() {
+        if (noisyReceiverRegistered) return
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                noisyReceiver,
+                IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            noisyReceiverRegistered = true
         }
     }
 
@@ -172,6 +204,10 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         observeJob?.cancel()
+        if (noisyReceiverRegistered) {
+            runCatching { unregisterReceiver(noisyReceiver) }
+            noisyReceiverRegistered = false
+        }
         mediaSession.isActive = false
         mediaSession.release()
     }
