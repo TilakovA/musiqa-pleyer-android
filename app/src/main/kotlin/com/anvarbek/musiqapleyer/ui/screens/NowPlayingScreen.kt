@@ -1,16 +1,16 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
 import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,7 +65,7 @@ import java.util.Locale
  * hisoblash kerak bo'ladi (pastdagi izohga qarang).
  */
 @Composable
-fun NowPlayingScreen(onBack: () -> Unit) {
+fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
     val context = LocalContext.current
     val playerState by PlayerController.state.collectAsState()
     val playlists by PlaylistStore.playlists
@@ -90,15 +90,6 @@ fun NowPlayingScreen(onBack: () -> Unit) {
             context.startActivity(Intent.createChooser(shareIntent, "Qo'shiqni ulashish"))
         }.onFailure {
             Toast.makeText(context, "Ulashib bo'lmadi", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun openAppSettings() {
-        runCatching {
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.fromParts("package", context.packageName, null)
-            }
-            context.startActivity(intent)
         }
     }
 
@@ -268,7 +259,7 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                             leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null, tint = TextPrimary) },
                             onClick = {
                                 showMenu = false
-                                openAppSettings()
+                                onOpenSettings()
                             }
                         )
                     }
@@ -298,24 +289,52 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                 EqualizerBars(accent = accent, isPlaying = playerState.isPlaying)
             }
 
-            // Qo'shiq nomi + yoqtirish
+            // Qo'shimcha amallar: navbat, yoqtirish, pleylistga qo'shish
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Filled.QueueMusic, contentDescription = "Navbat",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(22.dp).clickableNoRipple { showQueueDialog = true }
+                )
+                Icon(
+                    if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Yoqtirish",
+                    tint = if (isFavorite) accent else TextSecondary,
+                    modifier = Modifier.size(22.dp).clickableNoRipple {
+                        song?.let { PlaylistStore.toggleFavorite(context, it.id) }
+                    }
+                )
+                Icon(
+                    Icons.Filled.Add, contentDescription = "Pleylistga qo'shish",
+                    tint = TextSecondary,
+                    modifier = Modifier.size(22.dp).clickableNoRipple {
+                        if (song != null) showAddToPlaylistDialog = true
+                    }
+                )
+            }
+
+            // Qo'shiq nomi
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(song?.title ?: "Hech narsa tanlanmagan", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    Text(song?.artist ?: "Bosh sahifadan bir qo'shiq tanlang", color = TextSecondary, fontSize = 13.5.sp)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        song?.title ?: "Hech narsa tanlanmagan",
+                        color = TextPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.basicMarquee()
+                    )
+                    Text(song?.artist ?: "Bosh sahifadan bir qo'shiq tanlang", color = TextSecondary, fontSize = 13.5.sp, maxLines = 1)
                 }
-                Icon(
-                    if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Yoqtirish",
-                    tint = if (isFavorite) accent else TextMuted,
-                    modifier = Modifier.size(23.dp).clickableNoRipple {
-                        song?.let { PlaylistStore.toggleFavorite(context, it.id) }
-                    }
-                )
             }
 
             // Progress chizig'i (sirg'anib qidirish mumkin)
@@ -387,34 +406,6 @@ fun NowPlayingScreen(onBack: () -> Unit) {
                     modifier = Modifier.size(19.dp).clickableNoRipple { PlayerController.cycleRepeatMode(context) }
                 )
             }
-
-            // Qo'shimcha amallar: navbat, yoqtirish, pleylistga qo'shish
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Filled.QueueMusic, contentDescription = "Navbat",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(22.dp).clickableNoRipple { showQueueDialog = true }
-                )
-                Icon(
-                    if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Yoqtirish",
-                    tint = if (isFavorite) accent else TextSecondary,
-                    modifier = Modifier.size(22.dp).clickableNoRipple {
-                        song?.let { PlaylistStore.toggleFavorite(context, it.id) }
-                    }
-                )
-                Icon(
-                    Icons.Filled.Add, contentDescription = "Pleylistga qo'shish",
-                    tint = TextSecondary,
-                    modifier = Modifier.size(22.dp).clickableNoRipple {
-                        if (song != null) showAddToPlaylistDialog = true
-                    }
-                )
-            }
         }
     }
 }
@@ -427,6 +418,12 @@ private fun QueueDialog(
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        if (currentIndex in queue.indices) {
+            listState.scrollToItem(currentIndex)
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = BgElevated,
@@ -435,7 +432,7 @@ private fun QueueDialog(
             if (queue.isEmpty()) {
                 Text("Navbat bo'sh.", color = TextSecondary, fontSize = 13.sp)
             } else {
-                LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
+                LazyColumn(state = listState, modifier = Modifier.heightIn(max = 360.dp)) {
                     itemsIndexed(queue) { index, s ->
                         val isCurrent = index == currentIndex
                         Row(

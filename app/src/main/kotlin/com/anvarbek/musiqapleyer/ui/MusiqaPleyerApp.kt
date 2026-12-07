@@ -60,7 +60,10 @@ fun MusiqaPleyerApp(onRequestPermissions: () -> Unit = {}) {
             )
         }
         composable(Routes.NOW_PLAYING) {
-            NowPlayingScreen(onBack = { navController.popBackStack() })
+            NowPlayingScreen(
+                onBack = { navController.popBackStack() },
+                onOpenSettings = { navController.navigate(Routes.PROFILE) }
+            )
         }
         composable(Routes.PLAYLISTS) {
             PlaylistsScreen(
