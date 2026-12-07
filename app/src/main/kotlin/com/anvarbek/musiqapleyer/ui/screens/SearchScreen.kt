@@ -22,6 +22,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -63,9 +65,16 @@ fun SearchScreen(
     var query by remember { mutableStateOf("") }
     var selectedGenre by remember { mutableStateOf<String?>(null) }
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
+    val searchFocusRequester = remember { FocusRequester() }
 
     LaunchedEffect(audioGranted) {
         if (audioGranted && allSongs.isEmpty()) LibraryState.refresh(context)
+    }
+
+    // Qidiruv ekrani ochilishi bilan avtomatik fokus olib, klaviaturani chiqaradi.
+    LaunchedEffect(Unit) {
+        searchFocusRequester.requestFocus()
+        keyboard?.show()
     }
 
     val isFiltering = query.isNotBlank() || selectedGenre != null
@@ -120,7 +129,7 @@ fun SearchScreen(
                             textStyle = TextStyle(color = TextPrimary, fontSize = 14.sp),
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { commitSearch() }),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().focusRequester(searchFocusRequester)
                         )
                     }
                     if (query.isNotEmpty()) {

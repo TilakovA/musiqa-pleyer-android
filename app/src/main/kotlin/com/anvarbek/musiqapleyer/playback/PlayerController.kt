@@ -268,6 +268,9 @@ object PlayerController {
         }
     }
 
+    /** Tizim ekvalayzerini joriy ijro bilan bog'lash uchun audio sessiya ID'si. */
+    fun audioSessionId(): Int = mediaPlayer?.audioSessionId ?: 0
+
     private fun prefs(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 

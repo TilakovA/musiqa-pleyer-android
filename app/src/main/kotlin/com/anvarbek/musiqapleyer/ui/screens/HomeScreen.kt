@@ -1,5 +1,8 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
+import android.content.Intent
+import android.media.audiofx.AudioEffect
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -7,16 +10,27 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.anvarbek.musiqapleyer.data.LibraryState
+import com.anvarbek.musiqapleyer.data.MusicLibrary
+import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.data.Song
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
 import com.anvarbek.musiqapleyer.playback.PlayerController
@@ -35,6 +51,13 @@ import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
+
+/** Bosh sahifadagi qo'shiqlar ro'yxatini saralash variantlari. */
+private enum class SortOption(val label: String) {
+    DATE_ADDED("Qo'shilgan sana"),
+    NAME("Nomi (A-Z)"),
+    ARTIST("Ijrochi (A-Z)")
+}
 
 @Composable
 fun HomeScreen(
@@ -51,6 +74,20 @@ fun HomeScreen(
     val songs by LibraryState.songs
 
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
+    var showMenu by remember { mutableStateOf(false) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var sortOption by remember { mutableStateOf(SortOption.NAME) }
+    var editMode by remember { mutableStateOf(false) }
+    var selectedIds by remember { mutableStateOf(setOf<Long>()) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val sortedSongs = remember(songs, sortOption) {
+        when (sortOption) {
+            SortOption.DATE_ADDED -> songs.sortedByDescending { it.dateAddedSec }
+            SortOption.NAME -> songs.sortedBy { it.title.lowercase() }
+            SortOption.ARTIST -> songs.sortedBy { it.artist.lowercase() }
+        }
+    }
 
     // Ruxsat berilgan paytda (yoki ekran birinchi ochilganda, agar allaqachon
     // berilgan bo'lsa) qurilmadan qo'shiqlarni skanerlaymiz, so'ngra oxirgi
@@ -63,8 +100,73 @@ fun HomeScreen(
         }
     }
 
+    fun openEqualizer() {
+        runCatching {
+            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, PlayerController.audioSessionId())
+                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            Toast.makeText(context, "Qurilmangizda ekvalayzer topilmadi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun deleteSelected() {
+        val idsToDelete = selectedIds.toList()
+        if (idsToDelete.isEmpty()) {
+            editMode = false
+            return
+        }
+        var remaining = idsToDelete.size
+        idsToDelete.forEach { id ->
+            val target = songs.firstOrNull { it.id == id }
+            if (target == null) {
+                remaining--
+                return@forEach
+            }
+            MusicLibrary.deleteSong(context, target) { success ->
+                remaining--
+                if (success) {
+                    PlaylistStore.removeSongFromAllPlaylists(context, id)
+                    PlayerController.removeFromQueue(context, id)
+                }
+                if (remaining <= 0) {
+                    LibraryState.refresh(context)
+                    selectedIds = emptySet()
+                    editMode = false
+                    Toast.makeText(context, "Tanlangan qo'shiqlar o'chirildi", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     songForPlaylistDialog?.let { song ->
         AddToPlaylistDialog(song = song, onDismiss = { songForPlaylistDialog = null })
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            containerColor = BgElevated,
+            title = { Text("Qo'shiqlarni o'chirish?", color = TextPrimary) },
+            text = {
+                Text(
+                    "${selectedIds.size} ta qo'shiq telefoningizdan butunlay o'chiriladi. Bu amalni ortga qaytarib bo'lmaydi.",
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteConfirm = false
+                    deleteSelected()
+                }) { Text("O'chirish", color = AccentOrange) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Bekor qilish", color = TextSecondary) }
+            }
+        )
     }
 
     Column(
@@ -89,13 +191,57 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold
                 )
             }
-            IconButton(
-                onClick = { onOpenProfile() },
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(BgElevated, CircleShape)
-            ) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Profil", tint = TextPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = { onOpenSearch() },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .background(BgElevated, CircleShape)
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = "Qidiruv", tint = TextPrimary)
+                }
+                Spacer(Modifier.width(10.dp))
+                Box {
+                    IconButton(
+                        onClick = { showMenu = true },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(BgElevated, CircleShape)
+                    ) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextPrimary)
+                    }
+                    DropdownMenu(
+                        expanded = showMenu,
+                        onDismissRequest = { showMenu = false },
+                        containerColor = BgElevated
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Tahrirlash", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null, tint = TextPrimary) },
+                            onClick = {
+                                showMenu = false
+                                editMode = true
+                                selectedIds = emptySet()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ovoz balandligi va effektlar", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Equalizer, contentDescription = null, tint = TextPrimary) },
+                            onClick = {
+                                showMenu = false
+                                openEqualizer()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Sozlamalar", color = TextPrimary) },
+                            leadingIcon = { Icon(Icons.Filled.Settings, contentDescription = null, tint = TextPrimary) },
+                            onClick = {
+                                showMenu = false
+                                onOpenProfile()
+                            }
+                        )
+                    }
+                }
             }
         }
 
@@ -113,6 +259,36 @@ fun HomeScreen(
             Icon(Icons.Filled.Search, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(10.dp))
             Text("Qo'shiq, ijrochi qidirish", color = TextSecondary, fontSize = 14.sp)
+        }
+
+        if (editMode) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${selectedIds.size} ta tanlandi", color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Bekor qilish",
+                        color = TextSecondary,
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickableNoRipple {
+                            editMode = false
+                            selectedIds = emptySet()
+                        }
+                    )
+                    Spacer(Modifier.width(18.dp))
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Tanlanganlarni o'chirish",
+                        tint = if (selectedIds.isEmpty()) TextMuted else AccentOrange,
+                        modifier = Modifier.size(22.dp).clickableNoRipple {
+                            if (selectedIds.isNotEmpty()) showDeleteConfirm = true
+                        }
+                    )
+                }
+            }
         }
 
         if (!audioGranted) {
@@ -155,34 +331,87 @@ fun HomeScreen(
             }
         } else {
             // Haqiqiy qo'shiqlar ro'yxati
-            Text(
-                "Qurilmangizdagi qo'shiqlar",
-                color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 20.dp, top = 12.dp, bottom = 8.dp)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "Qurilmangizdagi qo'shiqlar",
+                    color = TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Box {
+                    Row(
+                        modifier = Modifier.clickableNoRipple { showSortMenu = true },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Sort, contentDescription = "Saralash", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(sortOption.label, color = TextSecondary, fontSize = 12.sp)
+                    }
+                    DropdownMenu(
+                        expanded = showSortMenu,
+                        onDismissRequest = { showSortMenu = false },
+                        containerColor = BgElevated
+                    ) {
+                        SortOption.values().forEach { option ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        option.label,
+                                        color = if (option == sortOption) AccentOrange else TextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    sortOption = option
+                                    showSortMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
-                itemsIndexed(songs) { index, song ->
+                itemsIndexed(sortedSongs) { index, song ->
                     val isCurrent = playerState.currentSong?.id == song.id
+                    val isSelected = song.id in selectedIds
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                if (isCurrent) AccentOrange.copy(alpha = 0.12f) else Color.Transparent,
+                                when {
+                                    isSelected -> AccentOrange.copy(alpha = 0.18f)
+                                    isCurrent -> AccentOrange.copy(alpha = 0.12f)
+                                    else -> Color.Transparent
+                                },
                                 RoundedCornerShape(10.dp)
                             )
                             .clickableNoRipple {
-                                if (isCurrent) {
-                                    PlayerController.togglePlayPause(context)
+                                if (editMode) {
+                                    selectedIds = if (isSelected) selectedIds - song.id else selectedIds + song.id
                                 } else {
-                                    PlayerController.playQueue(context, songs, index)
+                                    if (isCurrent) {
+                                        PlayerController.togglePlayPause(context)
+                                    } else {
+                                        PlayerController.playQueue(context, sortedSongs, index)
+                                    }
+                                    onOpenNowPlaying()
                                 }
-                                onOpenNowPlaying()
                             }
                             .padding(vertical = 8.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (editMode) {
+                            Icon(
+                                if (isSelected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
+                                contentDescription = null,
+                                tint = if (isSelected) AccentOrange else TextMuted,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
@@ -206,10 +435,12 @@ fun HomeScreen(
                             )
                             Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                         }
-                        Icon(
-                            Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextMuted,
-                            modifier = Modifier.clickableNoRipple { songForPlaylistDialog = song }
-                        )
+                        if (!editMode) {
+                            Icon(
+                                Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextMuted,
+                                modifier = Modifier.clickableNoRipple { songForPlaylistDialog = song }
+                            )
+                        }
                     }
                 }
             }

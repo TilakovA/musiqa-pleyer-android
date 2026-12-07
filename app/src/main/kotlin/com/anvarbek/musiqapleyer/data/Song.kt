@@ -8,5 +8,7 @@ data class Song(
     val title: String,
     val artist: String,
     val durationMs: Long,
-    val uri: Uri
+    val uri: Uri,
+    /** Qurilmaga qo'shilgan vaqti (Unix epoch, sekundlarda) — saralash uchun. */
+    val dateAddedSec: Long = 0L
 )

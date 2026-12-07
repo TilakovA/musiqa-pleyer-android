@@ -24,7 +24,8 @@ object MusicLibrary {
             MediaStore.Audio.Media._ID,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.DURATION
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATE_ADDED
         )
         // Faqat haqiqiy musiqa fayllarini olish (ringtone/notification ovozlarsiz).
         val selection = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
@@ -38,15 +39,17 @@ object MusicLibrary {
                 val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                 val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                 val durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                val dateAddedCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
 
                 while (cursor.moveToNext()) {
                     val id = cursor.getLong(idCol)
                     val title = cursor.getString(titleCol) ?: "Noma'lum qo'shiq"
                     val artist = cursor.getString(artistCol) ?: "Noma'lum ijrochi"
                     val duration = cursor.getLong(durationCol)
+                    val dateAdded = cursor.getLong(dateAddedCol)
                     val uri = ContentUris.withAppendedId(collection, id)
 
-                    songs += Song(id, title, artist, duration, uri)
+                    songs += Song(id, title, artist, duration, uri, dateAdded)
                 }
             }
         }

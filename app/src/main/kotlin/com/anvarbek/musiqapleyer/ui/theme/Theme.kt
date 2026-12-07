@@ -5,9 +5,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import com.anvarbek.musiqapleyer.prefs.ThemeMode
@@ -110,7 +110,12 @@ fun MusiqaPleyerTheme(
     }
 
     // Mavzu (yoki tizim mavzusi) o'zgarganda barcha ranglarni yangilaymiz.
-    LaunchedEffect(isDark) { applyPalette(isDark) }
+    // LaunchedEffect ishlatilsa, rang o'zgarishi bir freym kech qo'llanadi —
+    // bu ilova ochilganda avval eski (odatiy qorong'u) mavzu ko'rinib, keyin
+    // tezda to'g'ri mavzuga almashib ketish effektini beradi. Shuning uchun
+    // palitra to'g'ridan-to'g'ri composition vaqtida, birinchi freym
+    // chizilishidan oldin qo'llaniladi.
+    remember(isDark) { applyPalette(isDark); isDark }
 
     MaterialTheme(
         colorScheme = if (isDark) MusiqaDarkColors else MusiqaLightColors,
