@@ -7,9 +7,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
 import com.anvarbek.musiqapleyer.playback.MediaDeleteCoordinator
+import com.anvarbek.musiqapleyer.playback.PlayerController
 import com.anvarbek.musiqapleyer.prefs.ThemePrefs
 import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.MusiqaPleyerApp
@@ -48,6 +52,8 @@ class MainActivity : ComponentActivity() {
             permissionLauncher.launch(PermissionsState.permissionsToRequest())
         }
 
+        hideSystemNavigationBar()
+
         setContent {
             MusiqaPleyerTheme {
                 MusiqaPleyerApp(onRequestPermissions = {
@@ -61,5 +67,27 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // Foydalanuvchi Sozlamalardan qaytib kelgan bo'lishi mumkin — yangilaymiz.
         PermissionsState.refresh(this)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Ilova foydalanuvchi ko'zidan yashirilganda (boshqa ilovaga o'tilganda,
+        // ekran o'chirilganda yoki ilova butunlay yopilganda) hozirgi qo'shiq va
+        // uning pozitsiyasini saqlab qo'yamiz — keyingi safar o'sha joydan davom etish uchun.
+        PlayerController.persistState(this)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Ba'zi qurilmalarda tizim navigatsiya paneli pastki bo'limlar ustiga
+        // chiqib, teginishlarni "o'g'irlab" ketadi. Uni yashirib qo'yamiz —
+        // kerak bo'lsa, foydalanuvchi pastdan tepaga sursa vaqtincha chiqib turadi.
+        if (hasFocus) hideSystemNavigationBar()
+    }
+
+    private fun hideSystemNavigationBar() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.navigationBars())
     }
 }

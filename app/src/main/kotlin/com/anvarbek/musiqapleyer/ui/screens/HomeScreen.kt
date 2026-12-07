@@ -53,9 +53,14 @@ fun HomeScreen(
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
 
     // Ruxsat berilgan paytda (yoki ekran birinchi ochilganda, agar allaqachon
-    // berilgan bo'lsa) qurilmadan qo'shiqlarni skanerlaymiz.
+    // berilgan bo'lsa) qurilmadan qo'shiqlarni skanerlaymiz, so'ngra oxirgi
+    // marta chalingan qo'shiq va uning pozitsiyasini tiklaymiz (avtomatik
+    // ijro qilinmaydi — foydalanuvchi "Play" bossagina davom etadi).
     LaunchedEffect(audioGranted) {
-        if (audioGranted) LibraryState.refresh(context)
+        if (audioGranted) {
+            LibraryState.refresh(context)
+            PlayerController.restoreIfNeeded(context)
+        }
     }
 
     songForPlaylistDialog?.let { song ->

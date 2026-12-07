@@ -1,5 +1,10 @@
 package com.anvarbek.musiqapleyer.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -27,8 +32,24 @@ object Routes {
 @Composable
 fun MusiqaPleyerApp(onRequestPermissions: () -> Unit = {}) {
     val navController = rememberNavController()
+    val transitionDuration = 260
 
-    NavHost(navController = navController, startDestination = Routes.HOME) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.HOME,
+        enterTransition = {
+            fadeIn(tween(transitionDuration)) + slideInHorizontally(tween(transitionDuration)) { it / 6 }
+        },
+        exitTransition = {
+            fadeOut(tween(transitionDuration))
+        },
+        popEnterTransition = {
+            fadeIn(tween(transitionDuration))
+        },
+        popExitTransition = {
+            fadeOut(tween(transitionDuration)) + slideOutHorizontally(tween(transitionDuration)) { it / 6 }
+        }
+    ) {
         composable(Routes.HOME) {
             HomeScreen(
                 onOpenNowPlaying = { navController.navigate(Routes.NOW_PLAYING) },
