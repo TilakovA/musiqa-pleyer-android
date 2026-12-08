@@ -21,8 +21,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.Circle
@@ -453,15 +451,15 @@ fun HomeScreen(
                 }
             }
 
-            // Qo'shiqlar ro'yxati uzun bo'lsa, o'ng chetda qo'l bilan
-            // yuqoriga/pastga sudrab, ro'yxatni tez aylantirish mumkin
-            // bo'lgan dumaloq tutqich (Samsung Music'dagi "fast scroll"
-            // kabi) chiqadi. Oddiy bosish esa qarama-qarshi chetga sakraydi.
+            // Qo'shiqlar ro'yxati uzun bo'lsa, o'ng chetda Samsung Music'dagi
+            // kabi ingichka, uzun vertikal chiziqcha (scrollbar) chiqadi —
+            // uni qo'l bilan yuqoriga/pastga sudrab butun ro'yxatni tez
+            // aylantirish mumkin.
             val canScrollDown by remember { derivedStateOf { listState.canScrollForward } }
             val canScrollUp by remember { derivedStateOf { listState.canScrollBackward } }
             if ((canScrollDown || canScrollUp) && sortedSongs.isNotEmpty()) {
                 val maxIndex = (sortedSongs.size - 1).coerceAtLeast(1)
-                val thumbSizeDp = 38.dp
+                val thumbSizeDp = 64.dp
                 val density = LocalDensity.current
                 val thumbSizePx = with(density) { thumbSizeDp.toPx() }
                 var dragOffsetPx by remember { mutableStateOf<Float?>(null) }
@@ -470,7 +468,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
-                        .width(52.dp)
+                        .width(28.dp)
                         .padding(vertical = 4.dp)
                 ) {
                     val trackHeightPx = with(density) { maxHeight.toPx() }
@@ -484,8 +482,8 @@ fun HomeScreen(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .offset { IntOffset(0, thumbOffsetPx.roundToInt()) }
-                            .size(thumbSizeDp)
-                            .background(BgElevated, CircleShape)
+                            .width(28.dp)
+                            .height(thumbSizeDp)
                             .pointerInput(maxIndex, maxOffsetPx) {
                                 detectDragGestures(
                                     onDragStart = { dragOffsetPx = thumbOffsetPx },
@@ -500,23 +498,14 @@ fun HomeScreen(
                                     } else 0
                                     coroutineScope.launch { listState.scrollToItem(targetIndex) }
                                 }
-                            }
-                            .clickableNoRipple {
-                                coroutineScope.launch {
-                                    if (canScrollDown) {
-                                        listState.animateScrollToItem(sortedSongs.size - 1)
-                                    } else {
-                                        listState.animateScrollToItem(0)
-                                    }
-                                }
                             },
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.CenterEnd
                     ) {
-                        Icon(
-                            if (canScrollDown) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                            contentDescription = "Ro'yxatni tez aylantirish",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(20.dp)
+                        Box(
+                            modifier = Modifier
+                                .width(4.dp)
+                                .height(44.dp)
+                                .background(TextMuted.copy(alpha = 0.6f), RoundedCornerShape(50))
                         )
                     }
                 }
