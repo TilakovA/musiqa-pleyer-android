@@ -273,7 +273,12 @@ class PlaybackService : Service() {
                     // kengaytirganda ko'rinadi.
                     .setShowActionsInCompactView(0, 2, 4)
             )
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            // IMPORTANCE_LOW o'rniga DEFAULT — ba'zi qurilmalarda (masalan,
+            // Samsung One UI) bloklash ekrani media boshqaruvi "past"
+            // ahamiyatli bildirishnomalarni qisqartirib (tugmalarsiz)
+            // ko'rsatadi. setOnlyAlertOnce(true) tufayli bu baribir har
+            // yangilanishda ovoz/tebranish bermaydi.
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
     }
 
@@ -282,7 +287,7 @@ class PlaybackService : Service() {
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Musiqa ijrosi",
-                NotificationManager.IMPORTANCE_LOW
+                NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
                 description = "Hozir chalinayotgan qo'shiq haqida bildirishnoma"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC

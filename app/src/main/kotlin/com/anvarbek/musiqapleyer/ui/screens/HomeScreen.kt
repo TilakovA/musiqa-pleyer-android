@@ -4,6 +4,7 @@ import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -38,10 +39,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.MusicLibrary
 import com.anvarbek.musiqapleyer.data.PlaylistStore
@@ -377,7 +382,7 @@ fun HomeScreen(
             }
             Box(modifier = Modifier.weight(1f)) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                itemsIndexed(sortedSongs) { index, song ->
+                itemsIndexed(sortedSongs, key = { _, song -> song.id }) { index, song ->
                     val isCurrent = playerState.currentSong?.id == song.id
                     val isSelected = song.id in selectedIds
                     Row(
@@ -448,39 +453,72 @@ fun HomeScreen(
                 }
             }
 
-            // Qo'shiqlar ro'yxati uzun bo'lsa, ro'yxat ustida pastki markazda
-            // suzib turadigan dumaloq strelka tugmasi chiqadi: ro'yxat
-            // tagiga yetmagan bo'lsa pastga tushiruvchi, tagiga yetgan bo'lsa
-            // yuqoriga qaytaruvchi strelkaga aylanadi — Samsung Music'dagi
-            // kabi ikki tomonlama harakatlanadi.
+            // Qo'shiqlar ro'yxati uzun bo'lsa, o'ng chetda qo'l bilan
+            // yuqoriga/pastga sudrab, ro'yxatni tez aylantirish mumkin
+            // bo'lgan dumaloq tutqich (Samsung Music'dagi "fast scroll"
+            // kabi) chiqadi. Oddiy bosish esa qarama-qarshi chetga sakraydi.
             val canScrollDown by remember { derivedStateOf { listState.canScrollForward } }
             val canScrollUp by remember { derivedStateOf { listState.canScrollBackward } }
-            if (canScrollDown || canScrollUp) {
-                Box(
+            if ((canScrollDown || canScrollUp) && sortedSongs.isNotEmpty()) {
+                val maxIndex = (sortedSongs.size - 1).coerceAtLeast(1)
+                val thumbSizeDp = 38.dp
+                val density = LocalDensity.current
+                val thumbSizePx = with(density) { thumbSizeDp.toPx() }
+                var dragOffsetPx by remember { mutableStateOf<Float?>(null) }
+
+                BoxWithConstraints(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp)
-                        .size(38.dp)
-                        .background(BgElevated, CircleShape)
-                        .clickableNoRipple {
-                            coroutineScope.launch {
-                                if (canScrollDown) {
-                                    if (sortedSongs.isNotEmpty()) {
-                                        listState.animateScrollToItem(sortedSongs.size - 1)
-                                    }
-                                } else {
-                                    listState.animateScrollToItem(0)
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(52.dp)
+                        .padding(vertical = 4.dp)
+                ) {
+                    val trackHeightPx = with(density) { maxHeight.toPx() }
+                    val maxOffsetPx = (trackHeightPx - thumbSizePx).coerceAtLeast(0f)
+                    val scrollFraction by remember {
+                        derivedStateOf { (listState.firstVisibleItemIndex.toFloat() / maxIndex).coerceIn(0f, 1f) }
+                    }
+                    val thumbOffsetPx = dragOffsetPx ?: (scrollFraction * maxOffsetPx)
+
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset { IntOffset(0, thumbOffsetPx.roundToInt()) }
+                            .size(thumbSizeDp)
+                            .background(BgElevated, CircleShape)
+                            .pointerInput(maxIndex, maxOffsetPx) {
+                                detectDragGestures(
+                                    onDragStart = { dragOffsetPx = thumbOffsetPx },
+                                    onDragEnd = { dragOffsetPx = null },
+                                    onDragCancel = { dragOffsetPx = null }
+                                ) { change, dragAmount ->
+                                    change.consume()
+                                    val updated = (dragOffsetPx ?: thumbOffsetPx).plus(dragAmount.y).coerceIn(0f, maxOffsetPx)
+                                    dragOffsetPx = updated
+                                    val targetIndex = if (maxOffsetPx > 0f) {
+                                        ((updated / maxOffsetPx) * maxIndex).roundToInt().coerceIn(0, maxIndex)
+                                    } else 0
+                                    coroutineScope.launch { listState.scrollToItem(targetIndex) }
                                 }
                             }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        if (canScrollDown) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
-                        contentDescription = if (canScrollDown) "Ro'yxat oxiriga tushish" else "Ro'yxat boshiga qaytish",
-                        tint = TextPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                            .clickableNoRipple {
+                                coroutineScope.launch {
+                                    if (canScrollDown) {
+                                        listState.animateScrollToItem(sortedSongs.size - 1)
+                                    } else {
+                                        listState.animateScrollToItem(0)
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (canScrollDown) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                            contentDescription = "Ro'yxatni tez aylantirish",
+                            tint = TextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
             }
