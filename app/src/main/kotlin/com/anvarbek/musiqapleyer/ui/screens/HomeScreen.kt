@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.Circle
@@ -31,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,19 +47,14 @@ import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.data.Song
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
 import com.anvarbek.musiqapleyer.playback.PlayerController
+import com.anvarbek.musiqapleyer.prefs.SongSortOption
 import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
-
-/** Bosh sahifadagi qo'shiqlar ro'yxatini saralash variantlari. */
-private enum class SortOption(val label: String) {
-    DATE_ADDED("Qo'shilgan sana"),
-    NAME("Nomi (A-Z)"),
-    ARTIST("Ijrochi (A-Z)")
-}
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -76,16 +73,20 @@ fun HomeScreen(
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var sortOption by remember { mutableStateOf(SortOption.NAME) }
+    // Saralash tanlovi endi UserPrefs orqali doimiy saqlanadi — ekranlar
+    // orasida o'tilganda yoki ilova yopib qayta ochilganda ham o'chmaydi.
+    val sortOption by UserPrefs.sortOption
     var editMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(setOf<Long>()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
 
     val sortedSongs = remember(songs, sortOption) {
         when (sortOption) {
-            SortOption.DATE_ADDED -> songs.sortedByDescending { it.dateAddedSec }
-            SortOption.NAME -> songs.sortedBy { it.title.lowercase() }
-            SortOption.ARTIST -> songs.sortedBy { it.artist.lowercase() }
+            SongSortOption.DATE_ADDED -> songs.sortedByDescending { it.dateAddedSec }
+            SongSortOption.NAME -> songs.sortedBy { it.title.lowercase() }
+            SongSortOption.ARTIST -> songs.sortedBy { it.artist.lowercase() }
         }
     }
 
@@ -356,7 +357,7 @@ fun HomeScreen(
                         onDismissRequest = { showSortMenu = false },
                         containerColor = BgElevated
                     ) {
-                        SortOption.values().forEach { option ->
+                        SongSortOption.values().forEach { option ->
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -365,7 +366,7 @@ fun HomeScreen(
                                     )
                                 },
                                 onClick = {
-                                    sortOption = option
+                                    UserPrefs.setSortOption(context, option)
                                     showSortMenu = false
                                 }
                             )
@@ -373,7 +374,8 @@ fun HomeScreen(
                     }
                 }
             }
-            LazyColumn(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
+            Box(modifier = Modifier.weight(1f)) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
                 itemsIndexed(sortedSongs) { index, song ->
                     val isCurrent = playerState.currentSong?.id == song.id
                     val isSelected = song.id in selectedIds
@@ -443,6 +445,34 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            // Qo'shiqlar ro'yxati uzun bo'lsa, pastga tez tushish uchun strelka tugmasi
+            val canScrollDown by remember { derivedStateOf { listState.canScrollForward } }
+            if (canScrollDown) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 28.dp, bottom = 14.dp)
+                        .size(42.dp)
+                        .background(AccentOrange, CircleShape)
+                        .clickableNoRipple {
+                            coroutineScope.launch {
+                                if (sortedSongs.isNotEmpty()) {
+                                    listState.animateScrollToItem(sortedSongs.size - 1)
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = "Ro'yxat oxiriga tushish",
+                        tint = BgBase,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
             }
         }
 
