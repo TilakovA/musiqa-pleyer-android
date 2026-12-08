@@ -265,7 +265,13 @@ class PlaybackService : Service() {
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)
-                    .setShowActionsInCompactView(1, 2, 3)
+                    // Android/bloklash ekrani qisqa (compact) ko'rinishda faqat
+                    // 3ta tugmani ko'rsata oladi. Foydalanuvchi aynan
+                    // aralash/takrorlash tugmalari bloklash ekranida ko'rinishini
+                    // so'ragani uchun shu 3 joyga Aralash, Ijro/To'xtatish va
+                    // Takrorlashni qo'yamiz; Oldingi/Keyingi esa bildirishnomani
+                    // kengaytirganda ko'rinadi.
+                    .setShowActionsInCompactView(0, 2, 4)
             )
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

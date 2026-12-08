@@ -368,7 +368,9 @@ object PlayerController {
      * Qo'shiq tabiiy ravishda tugaganda chaqiriladi.
      * - Takrorlash "bitta qo'shiq": o'sha qo'shiqni boshidan qayta boshlaydi.
      * - Takrorlash "hammasi": navbatdagi qo'shiqqa o'tadi (oxirida boshiga qaytadi).
-     * - Takrorlash o'chirilgan: navbatdagi qo'shiqqa o'TMAYDI — ijro shu yerda to'xtaydi.
+     * - Takrorlash o'chirilgan: navbatdagi qo'shiqqa ODDIY tartibda o'tadi
+     *   (ro'yxat bo'ylab ketma-ket), lekin ro'yxatning ENG OXIRGI qo'shig'i
+     *   tugaganda ijro to'xtaydi va boshiga qaytmaydi.
      */
     private fun onPlaybackCompleted(context: Context) {
         when (_state.value.repeatMode) {
@@ -385,10 +387,18 @@ object PlayerController {
             }
             RepeatMode.ALL -> next(context)
             RepeatMode.OFF -> {
-                runCatching { mediaPlayer?.seekTo(0) }
-                _state.value = _state.value.copy(isPlaying = false, positionMs = 0L)
-                stopProgressUpdates()
-                updateService(context)
+                val s = _state.value
+                val isAtEnd = !s.isShuffle && s.currentIndex >= s.queue.size - 1
+                if (isAtEnd) {
+                    runCatching { mediaPlayer?.seekTo(0) }
+                    _state.value = _state.value.copy(isPlaying = false, positionMs = 0L)
+                    stopProgressUpdates()
+                    updateService(context)
+                } else {
+                    // Ro'yxat hali tugamagan — keyingi qo'shiqqa o'tiladi,
+                    // faqat ro'yxat oxiriga yetganda to'xtaydi.
+                    next(context)
+                }
             }
         }
     }

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.Circle
@@ -447,29 +448,38 @@ fun HomeScreen(
                 }
             }
 
-            // Qo'shiqlar ro'yxati uzun bo'lsa, pastga tez tushish uchun strelka tugmasi
+            // Qo'shiqlar ro'yxati uzun bo'lsa, ro'yxat ustida pastki markazda
+            // suzib turadigan dumaloq strelka tugmasi chiqadi: ro'yxat
+            // tagiga yetmagan bo'lsa pastga tushiruvchi, tagiga yetgan bo'lsa
+            // yuqoriga qaytaruvchi strelkaga aylanadi — Samsung Music'dagi
+            // kabi ikki tomonlama harakatlanadi.
             val canScrollDown by remember { derivedStateOf { listState.canScrollForward } }
-            if (canScrollDown) {
+            val canScrollUp by remember { derivedStateOf { listState.canScrollBackward } }
+            if (canScrollDown || canScrollUp) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 28.dp, bottom = 14.dp)
-                        .size(42.dp)
-                        .background(AccentOrange, CircleShape)
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 10.dp)
+                        .size(38.dp)
+                        .background(BgElevated, CircleShape)
                         .clickableNoRipple {
                             coroutineScope.launch {
-                                if (sortedSongs.isNotEmpty()) {
-                                    listState.animateScrollToItem(sortedSongs.size - 1)
+                                if (canScrollDown) {
+                                    if (sortedSongs.isNotEmpty()) {
+                                        listState.animateScrollToItem(sortedSongs.size - 1)
+                                    }
+                                } else {
+                                    listState.animateScrollToItem(0)
                                 }
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Ro'yxat oxiriga tushish",
-                        tint = BgBase,
-                        modifier = Modifier.size(24.dp)
+                        if (canScrollDown) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                        contentDescription = if (canScrollDown) "Ro'yxat oxiriga tushish" else "Ro'yxat boshiga qaytish",
+                        tint = TextPrimary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
