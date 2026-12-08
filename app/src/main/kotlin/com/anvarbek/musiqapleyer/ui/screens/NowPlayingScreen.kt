@@ -1,9 +1,15 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
 import android.widget.Toast
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -30,14 +36,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +60,9 @@ import com.anvarbek.musiqapleyer.playback.RepeatMode as PlayerRepeatMode
 import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.theme.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import kotlin.random.Random
 import java.util.Locale
@@ -176,30 +189,10 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
         label = "pulse"
     )
 
-    var swipeAccum by remember { mutableStateOf(0f) }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(BgBase)
-            .pointerInput(playerState.queue.size) {
-                detectHorizontalDragGestures(
-                    onDragStart = { swipeAccum = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        swipeAccum += dragAmount
-                    },
-                    onDragEnd = {
-                        val threshold = 110f
-                        when {
-                            swipeAccum <= -threshold -> PlayerController.next(context)
-                            swipeAccum >= threshold -> PlayerController.previous(context)
-                        }
-                        swipeAccum = 0f
-                    },
-                    onDragCancel = { swipeAccum = 0f }
-                )
-            }
     ) {
         AnimatedVisualizerBackground(accent = accent, shift = blobShift)
 
@@ -275,14 +268,67 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.size(260.dp)) {
                     ExpandingRing(accent = accent, delayMillis = 0)
                     ExpandingRing(accent = accent, delayMillis = 1200)
+
+                    val density = LocalDensity.current
+                    val squareSizeDp = 220.dp
+                    val offscreenPx = remember(density) { with(density) { squareSizeDp.toPx() * 1.3f } }
+                    val offsetX = remember { Animatable(0f) }
+                    val dragScope = rememberCoroutineScope()
+                    val albumArt = rememberAlbumArt(context, song)
+
+                    // Albom rasmi to'rtburchagini qo'l bilan chapga/o'ngga
+                    // sudrab, keyingi/oldingi qo'shiqqa surilib o'tish.
                     Box(
                         modifier = Modifier
-                            .size(220.dp)
+                            .size(squareSizeDp)
                             .scale(pulse)
-                            .background(accent, RoundedCornerShape(22.dp)),
+                            .graphicsLayer { translationX = offsetX.value }
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(accent, RoundedCornerShape(22.dp))
+                            .pointerInput(song?.id) {
+                                detectHorizontalDragGestures(
+                                    onDragStart = {},
+                                    onHorizontalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragScope.launch { offsetX.snapTo(offsetX.value + dragAmount) }
+                                    },
+                                    onDragEnd = {
+                                        dragScope.launch {
+                                            val threshold = 90f
+                                            when {
+                                                offsetX.value <= -threshold -> {
+                                                    offsetX.animateTo(-offscreenPx, tween(220))
+                                                    PlayerController.next(context)
+                                                    offsetX.snapTo(0f)
+                                                }
+                                                offsetX.value >= threshold -> {
+                                                    offsetX.animateTo(offscreenPx, tween(220))
+                                                    PlayerController.previous(context)
+                                                    offsetX.snapTo(0f)
+                                                }
+                                                else -> offsetX.animateTo(0f, spring())
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        dragScope.launch { offsetX.animateTo(0f, spring()) }
+                                    }
+                                )
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = Color(0xFF15171C), modifier = Modifier.size(72.dp))
+                        Crossfade(targetState = albumArt, label = "album-art") { bmp ->
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = Color(0xFF15171C), modifier = Modifier.size(72.dp))
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(22.dp))
@@ -469,6 +515,38 @@ private fun DetailRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Text(label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.width(110.dp))
         Text(value, color = TextPrimary, fontSize = 13.sp)
+    }
+}
+
+/**
+ * Qo'shiq fayli ichiga ko'milgan (embedded) albom muqova rasmini o'qiydi.
+ * Fayl asinxron ravishda (Dispatchers.IO'da) o'qiladi, shunda UI tormozlamaydi.
+ * Rasm topilmasa yoki o'qib bo'lmasa, null qaytaradi — shunda standart
+ * belgi (ikonka) ko'rsatiladi.
+ */
+@Composable
+private fun rememberAlbumArt(context: Context, song: Song?): Bitmap? {
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(song?.id) {
+        bitmap = if (song == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) { loadEmbeddedAlbumArt(context, song) }
+        }
+    }
+    return bitmap
+}
+
+private fun loadEmbeddedAlbumArt(context: Context, song: Song): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, song.uri)
+        val art = retriever.embeddedPicture
+        if (art != null) BitmapFactory.decodeByteArray(art, 0, art.size) else null
+    } catch (e: Exception) {
+        null
+    } finally {
+        runCatching { retriever.release() }
     }
 }
 
