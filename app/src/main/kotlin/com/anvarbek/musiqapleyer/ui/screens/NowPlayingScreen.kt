@@ -3,8 +3,6 @@ package com.anvarbek.musiqapleyer.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.widget.Toast
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.*
@@ -51,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.AlbumArtLoader
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.MusicLibrary
 import com.anvarbek.musiqapleyer.data.PlaylistStore
@@ -531,23 +530,10 @@ private fun rememberAlbumArt(context: Context, song: Song?): Bitmap? {
         bitmap = if (song == null) {
             null
         } else {
-            withContext(Dispatchers.IO) { loadEmbeddedAlbumArt(context, song) }
+            withContext(Dispatchers.IO) { AlbumArtLoader.load(context, song) }
         }
     }
     return bitmap
-}
-
-private fun loadEmbeddedAlbumArt(context: Context, song: Song): Bitmap? {
-    val retriever = MediaMetadataRetriever()
-    return try {
-        retriever.setDataSource(context, song.uri)
-        val art = retriever.embeddedPicture
-        if (art != null) BitmapFactory.decodeByteArray(art, 0, art.size) else null
-    } catch (e: Exception) {
-        null
-    } finally {
-        runCatching { retriever.release() }
-    }
 }
 
 /** Millisekundni "1:12" ko'rinishidagi matnga aylantiradi. */

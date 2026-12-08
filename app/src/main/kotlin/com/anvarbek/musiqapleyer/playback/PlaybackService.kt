@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
@@ -19,12 +20,15 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.anvarbek.musiqapleyer.MainActivity
 import com.anvarbek.musiqapleyer.R
+import com.anvarbek.musiqapleyer.data.AlbumArtLoader
+import com.anvarbek.musiqapleyer.data.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Musiqa background'da (ilova ekrani yopiq bo'lsa ham) chalinishda davom
@@ -57,6 +61,14 @@ class PlaybackService : Service() {
     private lateinit var mediaSession: MediaSessionCompat
     private var noisyReceiverRegistered = false
 
+    // Hozirgi qo'shiqning albom rasmi (fayl ichidan o'qilgan) — bildirishnoma
+    // va bloklash ekranidagi boshqaruv panelida ko'rsatish uchun keshlanadi,
+    // shunda har holat yangilanishida (masalan, har 500ms pozitsiya) qayta
+    // fayldan o'qilmaydi.
+    private var currentArtSongId: Long? = null
+    private var currentArtBitmap: Bitmap? = null
+    private var artLoadJob: Job? = null
+
     // Simli yoki Bluetooth quloqchin uzilganda (yoki quloqchindan
     // dinamikka avtomatik almashganda) tizim shu broadcast'ni yuboradi —
     // musiqani darhol pauza qilamiz, aks holda u hammaga eshitiladigan
@@ -77,10 +89,42 @@ class PlaybackService : Service() {
 
         observeJob = serviceScope.launch {
             PlayerController.state.collectLatest { state ->
+                ensureAlbumArtLoaded(state.currentSong)
                 updateMediaSession(state)
                 if (state.currentSong == null) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                 } else {
+                    startForeground(NOTIFICATION_ID, buildNotification())
+                }
+            }
+        }
+    }
+
+    /**
+     * Qo'shiq almashganda albom rasmini fon oqimida (IO) bir marta o'qiydi
+     * va keshlaydi. Rasm tayyor bo'lgach, MediaSession/bildirishnomani
+     * o'sha rasm bilan qayta yangilaydi (buncha vaqtgacha rasmsiz —
+     * standart ikonka bilan — ko'rsatiladi).
+     */
+    private fun ensureAlbumArtLoaded(song: Song?) {
+        if (song == null) {
+            artLoadJob?.cancel()
+            currentArtSongId = null
+            currentArtBitmap = null
+            return
+        }
+        if (currentArtSongId == song.id) return
+
+        currentArtSongId = song.id
+        currentArtBitmap = null
+        artLoadJob?.cancel()
+        artLoadJob = serviceScope.launch {
+            val bitmap = withContext(Dispatchers.IO) { AlbumArtLoader.load(applicationContext, song) }
+            if (currentArtSongId == song.id) {
+                currentArtBitmap = bitmap
+                val state = PlayerController.state.value
+                updateMediaSession(state)
+                if (state.currentSong != null) {
                     startForeground(NOTIFICATION_ID, buildNotification())
                 }
             }
@@ -108,6 +152,14 @@ class PlaybackService : Service() {
                     Intent(this@PlaybackService, MainActivity::class.java),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
+            )
+            // Bu bayroqlar (flag) bo'lmasa, ba'zi qurilmalar/tizim versiyalari
+            // bloklash ekrani/quloqchin tugmalari orqali kelgan buyruqlarni
+            // sessiyaga to'liq uzatmasligi yoki boshqaruv panelini kutilgandan
+            // kamroq (tugmalarsiz) ko'rsatishi mumkin.
+            setFlags(
+                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
             )
             setCallback(object : MediaSessionCompat.Callback() {
                 // Bu callback'lar bildirishnoma, TELEFON BLOKLASH EKRANI va
@@ -147,6 +199,11 @@ class PlaybackService : Service() {
                 .putString(MediaMetadataCompat.METADATA_KEY_TITLE, song?.title ?: "")
                 .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, song?.artist ?: "")
                 .putLong(MediaMetadataCompat.METADATA_KEY_DURATION, state.durationMs)
+                .apply {
+                    // Albom rasmi — bildirishnoma/bloklash ekranidagi boshqaruv
+                    // panelida qo'shiq nomi yonida ko'rsatiladi.
+                    currentArtBitmap?.let { putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, it) }
+                }
                 .build()
         )
 
@@ -204,6 +261,7 @@ class PlaybackService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         observeJob?.cancel()
+        artLoadJob?.cancel()
         if (noisyReceiverRegistered) {
             runCatching { unregisterReceiver(noisyReceiver) }
             noisyReceiverRegistered = false
@@ -252,6 +310,9 @@ class PlaybackService : Service() {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(song?.title ?: "Musiqa Pleyer")
             .setContentText(song?.artist ?: "")
+            // Qo'shiqning albom rasmi — topilgan bo'lsa, bildirishnoma va
+            // bloklash ekranidagi boshqaruv panelida katta rasm sifatida.
+            .apply { currentArtBitmap?.let { setLargeIcon(it) } }
             .setContentIntent(contentIntent)
             .setOngoing(state.isPlaying)
             .setOnlyAlertOnce(true)
