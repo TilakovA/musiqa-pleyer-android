@@ -318,21 +318,25 @@ class PlaybackService : Service() {
             .setOnlyAlertOnce(true)
             // Telefon qulflangan bo'lsa ham to'liq ko'rinishi va boshqarilishi uchun.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(shuffleIcon, shuffleLabel, actionPendingIntent(ACTION_SHUFFLE))
+            // DIQQAT: tartib muhim! Ba'zi qurilmalar (Samsung One UI)
+            // setShowActionsInCompactView'dagi indekslarni e'tiborsiz
+            // qoldirib, doim action'larning 1-2-3 (o'rtadagi uch) joyini
+            // qisqa/bloklash ko'rinishida ko'rsatadi, deb taxmin qilinadi.
+            // Shuning uchun Aralash/Ijro-To'xtatish/Takrorlashni aynan shu
+            // o'rta uchta joyga joylashtiramiz, Oldingi/Keyingi esa ikki
+            // chetga — shunda indekslarni e'tiborsiz qoldiradigan
+            // qurilmalarda ham Aralash/Takrorlash albatta ko'rinadi.
             .addAction(android.R.drawable.ic_media_previous, "Oldingi", actionPendingIntent(ACTION_PREV))
+            .addAction(shuffleIcon, shuffleLabel, actionPendingIntent(ACTION_SHUFFLE))
             .addAction(playPauseIcon, "Ijro/To'xtatish", actionPendingIntent(ACTION_PLAY_PAUSE))
-            .addAction(android.R.drawable.ic_media_next, "Keyingi", actionPendingIntent(ACTION_NEXT))
             .addAction(repeatIcon, repeatLabel, actionPendingIntent(ACTION_REPEAT))
+            .addAction(android.R.drawable.ic_media_next, "Keyingi", actionPendingIntent(ACTION_NEXT))
             .setStyle(
                 androidx.media.app.NotificationCompat.MediaStyle()
                     .setMediaSession(mediaSession.sessionToken)
-                    // Android/bloklash ekrani qisqa (compact) ko'rinishda faqat
-                    // 3ta tugmani ko'rsata oladi. Foydalanuvchi aynan
-                    // aralash/takrorlash tugmalari bloklash ekranida ko'rinishini
-                    // so'ragani uchun shu 3 joyga Aralash, Ijro/To'xtatish va
-                    // Takrorlashni qo'yamiz; Oldingi/Keyingi esa bildirishnomani
-                    // kengaytirganda ko'rinadi.
-                    .setShowActionsInCompactView(0, 2, 4)
+                    // O'rtadagi uchta joy: Aralash, Ijro/To'xtatish, Takrorlash.
+                    // Oldingi/Keyingi bildirishnomani kengaytirganda ko'rinadi.
+                    .setShowActionsInCompactView(1, 2, 3)
             )
             // IMPORTANCE_LOW o'rniga DEFAULT — ba'zi qurilmalarda (masalan,
             // Samsung One UI) bloklash ekrani media boshqaruvi "past"
