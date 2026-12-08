@@ -318,6 +318,17 @@ class PlaybackService : Service() {
             .setOnlyAlertOnce(true)
             // Telefon qulflangan bo'lsa ham to'liq ko'rinishi va boshqarilishi uchun.
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            // Bu bildirishnoma aynan MUSIQA IJROSI ekanini tizimga aniq
+            // bildiradi. Buning sabab: ba'zi qurilmalar (masalan, Samsung
+            // One UI) CATEGORY_TRANSPORT deb belgilanmagan bildirishnomalarni
+            // o'zining to'liq "media karta" ko'rinishi bilan emas, oddiy
+            // bildirishnoma sifatida ko'rsatib, faqat qattiq kodlangan
+            // Oldingi/Play/Keyingi tugmalarini chiqarishi mumkin edi —
+            // shuffle/repeat umuman chiqmasligining asosiy sababi shu
+            // bo'lishi mumkin.
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setColorized(true)
+            .setColor(0xFFFF5F4D.toInt())
             // DIQQAT: tartib muhim! Ba'zi qurilmalar (Samsung One UI)
             // setShowActionsInCompactView'dagi indekslarni e'tiborsiz
             // qoldirib, doim action'larning 1-2-3 (o'rtadagi uch) joyini
