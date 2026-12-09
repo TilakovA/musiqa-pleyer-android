@@ -3,6 +3,7 @@ package com.anvarbek.musiqapleyer.ui.screens
 import android.content.Intent
 import android.media.audiofx.AudioEffect
 import android.widget.Toast
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -36,8 +37,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +62,7 @@ import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.BottomNavBar
 import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
+import com.anvarbek.musiqapleyer.ui.components.rememberAlbumArt
 import com.anvarbek.musiqapleyer.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -431,16 +437,23 @@ fun HomeScreen(
                             )
                             Spacer(Modifier.width(10.dp))
                         }
+                        val rowArt = rememberAlbumArt(song)
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .background(if (isCurrent) AccentOrange else BgElevated, RoundedCornerShape(10.dp)),
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isCurrent) AccentOrange else BgElevated),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (isCurrent) {
-                                Icon(Icons.Filled.GraphicEq, contentDescription = "Hozir ijro etilmoqda", tint = BgBase, modifier = Modifier.size(20.dp))
-                            } else {
-                                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
+                            when {
+                                isCurrent -> Icon(Icons.Filled.GraphicEq, contentDescription = "Hozir ijro etilmoqda", tint = BgBase, modifier = Modifier.size(20.dp))
+                                rowArt != null -> Image(
+                                    bitmap = rowArt.asImageBitmap(),
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                                else -> Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(20.dp))
                             }
                         }
                         Spacer(Modifier.width(12.dp))
@@ -526,39 +539,85 @@ fun HomeScreen(
             }
         }
 
-        // Mini-pleyer paneli — faqat biror qo'shiq tanlangan bo'lsa ko'rinadi
+        // Mini-pleyer paneli — faqat biror qo'shiq tanlangan bo'lsa ko'rinadi.
+        // Premium ko'rinish uchun: yumaloq yuqori burchaklar, soya, albom
+        // rasmi va pastida qo'shiqning qancha joyi o'tilganini ko'rsatadigan
+        // ingichka progress chiziq.
         playerState.currentSong?.let { song ->
-            Row(
+            val miniArt = rememberAlbumArt(song)
+            val progressFraction = if (playerState.durationMs > 0) {
+                (playerState.positionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(62.dp)
-                    .background(BgElevated)
+                    .shadow(10.dp, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .background(BgElevated, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .clickableNoRipple { onOpenNowPlaying() }
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(AccentOrange),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (miniArt != null) {
+                            Image(
+                                bitmap = miniArt.asImageBitmap(),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = BgBase, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(song.title, color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(
+                            if (playerState.isPlaying) "Ijro etilmoqda — ${song.artist}" else "To'xtatilgan — ${song.artist}",
+                            color = TextSecondary, fontSize = 11.5.sp, maxLines = 1
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(AccentOrange.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (playerState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = if (playerState.isPlaying) "To'xtatish" else "Ijro etish",
+                            tint = AccentOrange,
+                            modifier = Modifier.size(20.dp).clickableNoRipple { PlayerController.togglePlayPause(context) }
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .background(AccentOrange, RoundedCornerShape(9.dp)),
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(TextMuted.copy(alpha = 0.25f))
                 ) {
-                    Icon(Icons.Filled.GraphicEq, contentDescription = null, tint = BgBase, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(song.title, color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    Text(
-                        if (playerState.isPlaying) "Ijro etilmoqda — ${song.artist}" else "To'xtatilgan — ${song.artist}",
-                        color = TextSecondary, fontSize = 11.5.sp, maxLines = 1
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progressFraction)
+                            .background(AccentOrange)
                     )
                 }
-                Icon(
-                    if (playerState.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (playerState.isPlaying) "To'xtatish" else "Ijro etish",
-                    tint = TextPrimary,
-                    modifier = Modifier.size(26.dp).clickableNoRipple { PlayerController.togglePlayPause(context) }
-                )
             }
         }
 

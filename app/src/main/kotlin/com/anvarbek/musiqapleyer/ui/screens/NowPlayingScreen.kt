@@ -1,6 +1,5 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
-import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.Toast
@@ -49,7 +48,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.anvarbek.musiqapleyer.data.AlbumArtLoader
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.MusicLibrary
 import com.anvarbek.musiqapleyer.data.PlaylistStore
@@ -58,10 +56,9 @@ import com.anvarbek.musiqapleyer.playback.PlayerController
 import com.anvarbek.musiqapleyer.playback.RepeatMode as PlayerRepeatMode
 import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
+import com.anvarbek.musiqapleyer.ui.components.rememberAlbumArt
 import com.anvarbek.musiqapleyer.ui.theme.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import kotlin.random.Random
 import java.util.Locale
@@ -273,7 +270,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
                     val offscreenPx = remember(density) { with(density) { squareSizeDp.toPx() * 1.3f } }
                     val offsetX = remember { Animatable(0f) }
                     val dragScope = rememberCoroutineScope()
-                    val albumArt = rememberAlbumArt(context, song)
+                    val albumArt = rememberAlbumArt(song)
 
                     // Albom rasmi to'rtburchagini qo'l bilan chapga/o'ngga
                     // sudrab, keyingi/oldingi qo'shiqqa surilib o'tish.
@@ -522,25 +519,6 @@ private fun DetailRow(label: String, value: String) {
         Text(label, color = TextSecondary, fontSize = 13.sp, modifier = Modifier.width(110.dp))
         Text(value, color = TextPrimary, fontSize = 13.sp)
     }
-}
-
-/**
- * Qo'shiq fayli ichiga ko'milgan (embedded) albom muqova rasmini o'qiydi.
- * Fayl asinxron ravishda (Dispatchers.IO'da) o'qiladi, shunda UI tormozlamaydi.
- * Rasm topilmasa yoki o'qib bo'lmasa, null qaytaradi — shunda standart
- * belgi (ikonka) ko'rsatiladi.
- */
-@Composable
-private fun rememberAlbumArt(context: Context, song: Song?): Bitmap? {
-    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(song?.id) {
-        bitmap = if (song == null) {
-            null
-        } else {
-            withContext(Dispatchers.IO) { AlbumArtLoader.load(context, song) }
-        }
-    }
-    return bitmap
 }
 
 /** Millisekundni "1:12" ko'rinishidagi matnga aylantiradi. */

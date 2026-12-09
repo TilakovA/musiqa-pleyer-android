@@ -12,6 +12,7 @@ import android.content.IntentFilter
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
@@ -186,6 +187,19 @@ class PlaybackService : Service() {
                     }
                     PlayerController.setRepeatMode(this@PlaybackService, mapped)
                 }
+
+                // Ba'zi tizim media panellari (va ayrim qurilmalarning
+                // bloklash ekrani) aralash/takrorlash tugmalarini
+                // onSetShuffleMode/onSetRepeatMode orqali emas, balki
+                // PlaybackState'ga qo'shilgan "custom action" sifatida
+                // chizadi va bosilganda shu orqali xabar beradi — shuning
+                // uchun buni ham qo'shimcha yo'l sifatida ushlaymiz.
+                override fun onCustomAction(action: String?, extras: Bundle?) {
+                    when (action) {
+                        ACTION_SHUFFLE -> PlayerController.toggleShuffle(this@PlaybackService)
+                        ACTION_REPEAT -> PlayerController.cycleRepeatMode(this@PlaybackService)
+                    }
+                }
             })
             isActive = true
         }
@@ -230,6 +244,32 @@ class PlaybackService : Service() {
                         PlaybackStateCompat.ACTION_SEEK_TO or
                         PlaybackStateCompat.ACTION_SET_SHUFFLE_MODE or
                         PlaybackStateCompat.ACTION_SET_REPEAT_MODE
+                )
+                // Yana bir yo'l bilan ham aralash/takrorlashni e'lon
+                // qilamiz — PlaybackState'ning "custom action"lari sifatida.
+                // Ba'zi tizim media panellari aynan shu ro'yxatdan o'z
+                // tugmalarini chizadi (yuqoridagi setActions bayroqlari
+                // bilan bir qatorda, ortiqcha zarar keltirmaydi).
+                .addCustomAction(
+                    PlaybackStateCompat.CustomAction.Builder(
+                        ACTION_SHUFFLE,
+                        if (state.isShuffle) "Aralash: yoqilgan" else "Aralash: o'chirilgan",
+                        R.drawable.ic_shuffle
+                    ).build()
+                )
+                .addCustomAction(
+                    PlaybackStateCompat.CustomAction.Builder(
+                        ACTION_REPEAT,
+                        when (state.repeatMode) {
+                            RepeatMode.OFF -> "Takrorlash: o'chirilgan"
+                            RepeatMode.ALL -> "Takrorlash: barchasi"
+                            RepeatMode.ONE -> "Takrorlash: bitta qo'shiq"
+                        },
+                        when (state.repeatMode) {
+                            RepeatMode.ONE -> R.drawable.ic_repeat_one
+                            else -> R.drawable.ic_repeat
+                        }
+                    ).build()
                 )
                 .setState(playbackState, state.positionMs, 1f)
                 .build()
