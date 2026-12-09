@@ -296,14 +296,21 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
                                             val threshold = 90f
                                             when {
                                                 offsetX.value <= -threshold -> {
+                                                    // Eski rasm chapga chiqib ketadi, qo'shiq almashadi,
+                                                    // yangi rasm esa darhol o'ng chetga "ko'rinmas"
+                                                    // joylashtirilib, keyin o'sha yerdan markazga
+                                                    // sirg'alib kiradi — shunda to'satdan "miltillab"
+                                                    // o'rniga qaytib qolmaydi, balki uzluksiz suriladi.
                                                     offsetX.animateTo(-offscreenPx, tween(220))
                                                     PlayerController.next(context)
-                                                    offsetX.snapTo(0f)
+                                                    offsetX.snapTo(offscreenPx)
+                                                    offsetX.animateTo(0f, tween(260))
                                                 }
                                                 offsetX.value >= threshold -> {
                                                     offsetX.animateTo(offscreenPx, tween(220))
                                                     PlayerController.previous(context)
-                                                    offsetX.snapTo(0f)
+                                                    offsetX.snapTo(-offscreenPx)
+                                                    offsetX.animateTo(0f, tween(260))
                                                 }
                                                 else -> offsetX.animateTo(0f, spring())
                                             }

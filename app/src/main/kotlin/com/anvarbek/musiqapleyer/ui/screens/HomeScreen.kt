@@ -274,6 +274,19 @@ fun HomeScreen(
             ) {
                 Text("${selectedIds.size} ta tanlandi", color = TextPrimary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Har bir qo'shiqni birma-bir bosib o'tirmaslik uchun —
+                    // bitta bosish bilan ro'yxatdagi hammasini tanlaydi yoki
+                    // barchasini bekor qiladi.
+                    val allSelected = sortedSongs.isNotEmpty() && selectedIds.size == sortedSongs.size
+                    Text(
+                        if (allSelected) "Hech birini tanlamaslik" else "Hammasini tanlash",
+                        color = AccentOrange,
+                        fontSize = 13.sp,
+                        modifier = Modifier.clickableNoRipple {
+                            selectedIds = if (allSelected) emptySet() else sortedSongs.map { it.id }.toSet()
+                        }
+                    )
+                    Spacer(Modifier.width(18.dp))
                     Text(
                         "Bekor qilish",
                         color = TextSecondary,
