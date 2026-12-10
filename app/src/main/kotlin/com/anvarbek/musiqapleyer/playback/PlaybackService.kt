@@ -46,7 +46,14 @@ import kotlinx.coroutines.withContext
 class PlaybackService : Service() {
 
     companion object {
-        const val CHANNEL_ID = "musiqa_pleyer_playback"
+        // DIQQAT: kanal ID atayin o'zgartirildi ("_v2"). Android'da kanal
+        // BIR MARTA yaratilgach, uning ovoz/tebranish sozlamalarini ilova
+        // qayta o'zgartira olmaydi (faqat foydalanuvchi tizim sozlamalaridan
+        // o'zgartira oladi) — eski kanal IMPORTANCE_DEFAULT va standart ovoz
+        // bilan yaratilgan edi, shu sabab ilovada qo'shiq qo'yilganda har
+        // safar bildirishnoma ovozi (signal) chalinar edi. Yangi kanal ID
+        // bilan ovozsiz, tebranishsiz kanal yaratamiz.
+        const val CHANNEL_ID = "musiqa_pleyer_playback_v2"
         const val NOTIFICATION_ID = 1001
 
         const val ACTION_PLAY_PAUSE = "com.anvarbek.musiqapleyer.action.PLAY_PAUSE"
@@ -413,6 +420,12 @@ class PlaybackService : Service() {
 
     private fun createNotificationChannelIfNeeded() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            // Eski ("_v1") kanal ovozli bo'lib qolgan qurilmalarda o'rnatib
+            // qo'yilgan — endi undan foydalanilmaydi, shuning uchun o'chirib
+            // tashlaymiz (bildirishnoma sozlamalarida ikkita yozuv chiqib
+            // qolmasligi uchun).
+            runCatching { manager?.deleteNotificationChannel("musiqa_pleyer_playback") }
             val channel = NotificationChannel(
                 CHANNEL_ID,
                 "Musiqa ijrosi",
@@ -420,8 +433,12 @@ class PlaybackService : Service() {
             ).apply {
                 description = "Hozir chalinayotgan qo'shiq haqida bildirishnoma"
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                // Qo'shiq qo'yilganda/almashganda telefon "signal" chalib
+                // yubormasligi uchun — bu shunchaki doimiy pleyer paneli,
+                // ovozli ogohlantirish emas.
+                setSound(null, null)
+                enableVibration(false)
             }
-            val manager = getSystemService(NotificationManager::class.java)
             manager?.createNotificationChannel(channel)
         }
     }

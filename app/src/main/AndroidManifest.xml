@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Android 13 (API 33) va undan keyingi versiyalarda musiqa fayllarini
          o'qish uchun. Eski versiyalarda READ_EXTERNAL_STORAGE ishlatiladi. -->
@@ -13,6 +14,10 @@
     <!-- Musiqa background'da chalinganda ishlaydigan foreground xizmat uchun. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Qo'shiqni ringtone qilib o'rnatish uchun — bu maxsus ruxsat, foydalanuvchi
+         uni tizim sozlamalaridan qo'lda yoqishi kerak (ActionManageWriteSettings). -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Android 11+ da tizim ekvalayzerini (masalan, qurilma ishlab
          chiqaruvchisining o'z audio effekt paneli) ochish uchun ushbu

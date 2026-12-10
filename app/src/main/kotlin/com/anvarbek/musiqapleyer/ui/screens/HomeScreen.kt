@@ -1,7 +1,11 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
 import android.content.Intent
+import android.media.RingtoneManager
 import android.media.audiofx.AudioEffect
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -20,11 +24,15 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FolderOff
 import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -84,6 +92,9 @@ fun HomeScreen(
     val songs by LibraryState.songs
 
     var songForPlaylistDialog by remember { mutableStateOf<Song?>(null) }
+    var menuSong by remember { mutableStateOf<Song?>(null) }
+    var songPendingDelete by remember { mutableStateOf<Song?>(null) }
+    var songForDetails by remember { mutableStateOf<Song?>(null) }
     var showMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
     // Saralash tanlovi endi UserPrefs orqali doimiy saqlanadi — ekranlar
@@ -156,8 +167,98 @@ fun HomeScreen(
         }
     }
 
+    fun shareSong(target: Song) {
+        runCatching {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "audio/*"
+                putExtra(Intent.EXTRA_STREAM, target.uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(shareIntent, "Qo'shiqni ulashish"))
+        }.onFailure {
+            Toast.makeText(context, "Ulashib bo'lmadi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun deleteSingleSong(target: Song) {
+        MusicLibrary.deleteSong(context, target) { success ->
+            if (success) {
+                PlaylistStore.removeSongFromAllPlaylists(context, target.id)
+                PlayerController.removeFromQueue(context, target.id)
+                LibraryState.refresh(context)
+                Toast.makeText(context, "Qo'shiq o'chirildi", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Qo'shiqni o'chirib bo'lmadi", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun setAsRingtone(target: Song) {
+        // Ringtonni dasturiy o'rnatish uchun tizimdan maxsus "sozlamalarni
+        // yozish" ruxsati kerak — bu oddiy runtime-dialog emas, foydalanuvchi
+        // tizim sozlamalaridan o'zi yoqishi kerak bo'lgan maxsus ruxsat.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.System.canWrite(context)) {
+            Toast.makeText(
+                context,
+                "Ringtonga o'rnatish uchun \"Sozlamalarni o'zgartirish\" ruxsatini yoqing",
+                Toast.LENGTH_LONG
+            ).show()
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
+                )
+            }
+            return
+        }
+        runCatching {
+            RingtoneManager.setActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE, target.uri)
+            Toast.makeText(context, "\"${target.title}\" ringtone qilib o'rnatildi", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            Toast.makeText(context, "Ringtonga o'rnatib bo'lmadi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     songForPlaylistDialog?.let { song ->
         AddToPlaylistDialog(song = song, onDismiss = { songForPlaylistDialog = null })
+    }
+
+    songPendingDelete?.let { song ->
+        AlertDialog(
+            onDismissRequest = { songPendingDelete = null },
+            containerColor = BgElevated,
+            title = { Text("Qo'shiqni o'chirish?", color = TextPrimary) },
+            text = { Text("\"${song.title}\" telefoningizdan butunlay o'chiriladi. Bu amalni ortga qaytarib bo'lmaydi.", color = TextSecondary) },
+            confirmButton = {
+                TextButton(onClick = {
+                    songPendingDelete = null
+                    deleteSingleSong(song)
+                }) { Text("O'chirish", color = AccentOrange) }
+            },
+            dismissButton = {
+                TextButton(onClick = { songPendingDelete = null }) { Text("Bekor qilish", color = TextSecondary) }
+            }
+        )
+    }
+
+    songForDetails?.let { song ->
+        AlertDialog(
+            onDismissRequest = { songForDetails = null },
+            containerColor = BgElevated,
+            title = { Text("Qo'shiq haqida", color = TextPrimary) },
+            text = {
+                Column {
+                    Text("Nomi: ${song.title}", color = TextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Ijrochi: ${song.artist}", color = TextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    val totalSec = song.durationMs / 1000
+                    Text("Davomiyligi: ${totalSec / 60}:${(totalSec % 60).toString().padStart(2, '0')}", color = TextSecondary, fontSize = 13.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { songForDetails = null }) { Text("Yopish", color = AccentOrange) }
+            }
+        )
     }
 
     if (showDeleteConfirm) {
@@ -471,10 +572,58 @@ fun HomeScreen(
                             Text(song.artist, color = TextSecondary, fontSize = 12.sp, maxLines = 1)
                         }
                         if (!editMode) {
-                            Icon(
-                                Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextMuted,
-                                modifier = Modifier.clickableNoRipple { songForPlaylistDialog = song }
-                            )
+                            Box {
+                                Icon(
+                                    Icons.Filled.MoreVert, contentDescription = "Ko'proq", tint = TextMuted,
+                                    modifier = Modifier.clickableNoRipple { menuSong = song }
+                                )
+                                DropdownMenu(
+                                    expanded = menuSong?.id == song.id,
+                                    onDismissRequest = { menuSong = null },
+                                    containerColor = BgElevated
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text("Pleylistga qo'shish", color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Filled.PlaylistAdd, contentDescription = null, tint = TextPrimary) },
+                                        onClick = {
+                                            menuSong = null
+                                            songForPlaylistDialog = song
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Ulashish", color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null, tint = TextPrimary) },
+                                        onClick = {
+                                            menuSong = null
+                                            shareSong(song)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Trek tafsilotlari", color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Filled.Info, contentDescription = null, tint = TextPrimary) },
+                                        onClick = {
+                                            menuSong = null
+                                            songForDetails = song
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Ringtonga o'rnatish", color = TextPrimary) },
+                                        leadingIcon = { Icon(Icons.Filled.MusicNote, contentDescription = null, tint = TextPrimary) },
+                                        onClick = {
+                                            menuSong = null
+                                            setAsRingtone(song)
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("O'chirish", color = AccentOrange) },
+                                        leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = AccentOrange) },
+                                        onClick = {
+                                            menuSong = null
+                                            songPendingDelete = song
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
