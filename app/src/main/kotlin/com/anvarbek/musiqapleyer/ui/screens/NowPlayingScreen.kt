@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.anvarbek.musiqapleyer.data.AlbumArtLoader
 import com.anvarbek.musiqapleyer.data.LibraryState
 import com.anvarbek.musiqapleyer.data.MusicLibrary
 import com.anvarbek.musiqapleyer.data.PlaylistStore
@@ -58,7 +59,9 @@ import com.anvarbek.musiqapleyer.ui.components.AddToPlaylistDialog
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.components.rememberAlbumArt
 import com.anvarbek.musiqapleyer.ui.theme.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.sin
 import kotlin.random.Random
 import java.util.Locale
@@ -82,6 +85,24 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
     val isFavorite = song?.let { PlaylistStore.isFavorite(it.id) } ?: false
     // playlists o'zgarishini kuzatish uchun ishlatiladi (yoqtirish holatini yangilash)
     @Suppress("UNUSED_EXPRESSION") playlists
+
+    // Navbatdagi oldingi/keyingi qo'shiqlarning albom rasmini OLDINDAN
+    // (foydalanuvchi hali sudramasdan turib) fon oqimida keshlab qo'yamiz —
+    // shunda sudrab o'tganda rasm darhol tayyor bo'ladi, orada bo'sh/fon
+    // rangli lahza umuman ko'rinmaydi.
+    LaunchedEffect(playerState.queue, playerState.currentIndex) {
+        val queue = playerState.queue
+        val idx = playerState.currentIndex
+        if (queue.isNotEmpty() && idx in queue.indices) {
+            val neighbours = listOfNotNull(
+                queue.getOrNull(idx + 1),
+                queue.getOrNull(idx - 1)
+            )
+            withContext(Dispatchers.IO) {
+                neighbours.forEach { AlbumArtLoader.load(context, it) }
+            }
+        }
+    }
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }

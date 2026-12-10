@@ -1,4 +1,8 @@
-<!-- Bildirishnoma/bloklash ekrani uchun "aralash" (shuffle) tugmasi — YOQILGAN holat (qizil/accent rang). -->
+<!-- Bildirishnoma/bloklash ekrani uchun "aralash" (shuffle) tugmasi — YOQILGAN
+     holat: qizil rangda (ba'zi qurilmalarda ko'rinadi) VA pastida kichik
+     nuqta (ba'zi qurilmalar/One UI bildirishnoma ikonkalarining o'z rangini
+     e'tiborsiz qoldirib, hammasini bitta rangga bo'yab yuborishi mumkin —
+     shunday holatda ham shakl farqi orqali "yoqilgan"ligi bilinib tursin). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,4 +11,7 @@
     <path
         android:fillColor="#FFFF5F4D"
         android:pathData="M10.59,9.17L5.41,4L4,5.41l5.17,5.17L10.59,9.17z M14.5,4l2.04,2.04L4,18.59L5.41,20L17.96,7.46L20,9.5V4H14.5z M14.83,13.41l-1.41,1.41l3.13,3.13L14.5,20H20v-5.5l-2.04,2.04L14.83,13.41z" />
+    <path
+        android:fillColor="#FFFF5F4D"
+        android:pathData="M12,22a1.9,1.9 0,1 0,0 -3.8a1.9,1.9 0,0 0,0 3.8z" />
 </vector>

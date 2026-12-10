@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,6 +66,7 @@ import com.anvarbek.musiqapleyer.ui.components.NavTab
 import com.anvarbek.musiqapleyer.ui.components.clickableNoRipple
 import com.anvarbek.musiqapleyer.ui.components.rememberAlbumArt
 import com.anvarbek.musiqapleyer.ui.theme.*
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 @Composable
@@ -549,30 +551,40 @@ fun HomeScreen(
             val progressFraction = if (playerState.durationMs > 0) {
                 (playerState.positionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
             } else 0f
-            var miniPlayerDrag by remember { mutableStateOf(0f) }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .shadow(10.dp, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .background(BgElevated, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                    .clickableNoRipple { onOpenNowPlaying() }
-                    // Samsung Music'dagi kabi: mini-pleyerni tepaga qarab
-                    // sursa, "Musiqa yangramoqda" sahifasi ochiladi.
+                    // Oddiy bosish HAM, Samsung Music'dagi kabi tepaga surish
+                    // HAM "Musiqa yangramoqda" sahifasini ochadi. Ikkala
+                    // gesture'ni (bosish va surish) BITTA pointerInput ichida,
+                    // alohida coroutine'larda tinglaymiz — shunda Compose'ning
+                    // bosish (clickable) detektori tepaga surish harakatini
+                    // "yutib qolmaydi" (ikkisi alohida Modifier bo'lsa, ba'zan
+                    // bir-biriga xalaqit berib, surish umuman ishlamay qolgan).
                     .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragStart = { miniPlayerDrag = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                miniPlayerDrag += dragAmount
-                            },
-                            onDragEnd = {
-                                if (miniPlayerDrag < -50f) onOpenNowPlaying()
-                                miniPlayerDrag = 0f
-                            },
-                            onDragCancel = { miniPlayerDrag = 0f }
-                        )
+                        coroutineScope {
+                            launch {
+                                detectTapGestures(onTap = { onOpenNowPlaying() })
+                            }
+                            launch {
+                                var totalDrag = 0f
+                                detectVerticalDragGestures(
+                                    onDragStart = { totalDrag = 0f },
+                                    onVerticalDrag = { change, dragAmount ->
+                                        change.consume()
+                                        totalDrag += dragAmount
+                                    },
+                                    onDragEnd = {
+                                        if (totalDrag < -40f) onOpenNowPlaying()
+                                        totalDrag = 0f
+                                    },
+                                    onDragCancel = { totalDrag = 0f }
+                                )
+                            }
+                        }
                     }
             ) {
                 Row(

@@ -1,4 +1,6 @@
-<!-- Bildirishnoma/bloklash ekrani uchun "takrorlash" (repeat) tugmasi — YOQILGAN holat (qizil/accent rang). -->
+<!-- Bildirishnoma/bloklash ekrani uchun "takrorlash" (repeat) tugmasi — YOQILGAN
+     holat: qizil rangda VA pastida kichik nuqta (shakl orqali ham "yoqilgan"
+     ekani bilinib tursin — izoh uchun ic_shuffle_on.xml'ga qarang). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
@@ -7,4 +9,7 @@
     <path
         android:fillColor="#FFFF5F4D"
         android:pathData="M7,7h10v3l4,-4l-4,-4v3L5,5v6h2L7,7z M17,17H7v-3l-4,4l4,4v-3h12v-6h-2L17,17z" />
+    <path
+        android:fillColor="#FFFF5F4D"
+        android:pathData="M12,22a1.9,1.9 0,1 0,0 -3.8a1.9,1.9 0,0 0,0 3.8z" />
 </vector>
