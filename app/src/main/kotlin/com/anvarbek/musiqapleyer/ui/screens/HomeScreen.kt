@@ -6,6 +6,7 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -548,6 +549,7 @@ fun HomeScreen(
             val progressFraction = if (playerState.durationMs > 0) {
                 (playerState.positionMs.toFloat() / playerState.durationMs.toFloat()).coerceIn(0f, 1f)
             } else 0f
+            var miniPlayerDrag by remember { mutableStateOf(0f) }
 
             Column(
                 modifier = Modifier
@@ -556,6 +558,22 @@ fun HomeScreen(
                     .background(BgElevated, RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                     .clickableNoRipple { onOpenNowPlaying() }
+                    // Samsung Music'dagi kabi: mini-pleyerni tepaga qarab
+                    // sursa, "Musiqa yangramoqda" sahifasi ochiladi.
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragStart = { miniPlayerDrag = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                miniPlayerDrag += dragAmount
+                            },
+                            onDragEnd = {
+                                if (miniPlayerDrag < -50f) onOpenNowPlaying()
+                                miniPlayerDrag = 0f
+                            },
+                            onDragCancel = { miniPlayerDrag = 0f }
+                        )
+                    }
             ) {
                 Row(
                     modifier = Modifier

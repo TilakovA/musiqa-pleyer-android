@@ -280,7 +280,13 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
                             .scale(pulse)
                             .graphicsLayer { translationX = offsetX.value }
                             .clip(RoundedCornerShape(22.dp))
-                            .background(accent, RoundedCornerShape(22.dp))
+                            // DIQQAT: fon rangi atayin accent (qizil/to'q sariq)
+                            // emas, balki neytral BgElevated qilib qo'yilgan —
+                            // aks holda qo'shiq almashganda yangi albom rasmi
+                            // fayldan o'qilib ulgurmagan bir lahzada (ayniqsa
+                            // birinchi marta ochilayotgan qo'shiqda) turtburchak
+                            // to'liq qizil rangda "miltillab" ko'rinar edi.
+                            .background(BgElevated, RoundedCornerShape(22.dp))
                             .pointerInput(song?.id) {
                                 detectHorizontalDragGestures(
                                     onDragStart = {},
@@ -329,7 +335,7 @@ fun NowPlayingScreen(onBack: () -> Unit, onOpenSettings: () -> Unit = {}) {
                                     contentScale = ContentScale.Crop
                                 )
                             } else {
-                                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = Color(0xFF15171C), modifier = Modifier.size(72.dp))
+                                Icon(Icons.Outlined.LibraryMusic, contentDescription = null, tint = accent, modifier = Modifier.size(72.dp))
                             }
                         }
                     }

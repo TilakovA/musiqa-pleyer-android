@@ -55,6 +55,12 @@ class PlaybackService : Service() {
         const val ACTION_STOP = "com.anvarbek.musiqapleyer.action.STOP"
         const val ACTION_SHUFFLE = "com.anvarbek.musiqapleyer.action.SHUFFLE"
         const val ACTION_REPEAT = "com.anvarbek.musiqapleyer.action.REPEAT"
+
+        // MainActivity'ga shu qo'shimcha (extra) bilan yuborilsa, ilova
+        // bosh ekran o'rniga to'g'ridan-to'g'ri "Musiqa yangramoqda"
+        // sahifasini ochadi — bildirishnoma yoki bloklash ekranidagi
+        // boshqaruv panelini bosganda shu kerak.
+        const val EXTRA_OPEN_NOW_PLAYING = "open_now_playing"
     }
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -150,7 +156,8 @@ class PlaybackService : Service() {
             setSessionActivity(
                 PendingIntent.getActivity(
                     this@PlaybackService, 0,
-                    Intent(this@PlaybackService, MainActivity::class.java),
+                    Intent(this@PlaybackService, MainActivity::class.java)
+                        .putExtra(EXTRA_OPEN_NOW_PLAYING, true),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
             )
@@ -254,7 +261,7 @@ class PlaybackService : Service() {
                     PlaybackStateCompat.CustomAction.Builder(
                         ACTION_SHUFFLE,
                         if (state.isShuffle) "Aralash: yoqilgan" else "Aralash: o'chirilgan",
-                        R.drawable.ic_shuffle
+                        if (state.isShuffle) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle
                     ).build()
                 )
                 .addCustomAction(
@@ -266,8 +273,9 @@ class PlaybackService : Service() {
                             RepeatMode.ONE -> "Takrorlash: bitta qo'shiq"
                         },
                         when (state.repeatMode) {
-                            RepeatMode.ONE -> R.drawable.ic_repeat_one
-                            else -> R.drawable.ic_repeat
+                            RepeatMode.ONE -> R.drawable.ic_repeat_one_on
+                            RepeatMode.ALL -> R.drawable.ic_repeat_on
+                            RepeatMode.OFF -> R.drawable.ic_repeat
                         }
                     ).build()
                 )
@@ -316,7 +324,8 @@ class PlaybackService : Service() {
 
         val contentIntent = PendingIntent.getActivity(
             this, 0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java)
+                .putExtra(EXTRA_OPEN_NOW_PLAYING, true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
@@ -334,10 +343,14 @@ class PlaybackService : Service() {
             android.R.drawable.ic_media_play
         }
 
-        val shuffleIcon = R.drawable.ic_shuffle
+        // Aralash/Takrorlash YOQILGAN bo'lsa — qizil (accent) rangdagi
+        // ikonka, O'CHIRILGAN bo'lsa — oddiy oq ikonka, shunda
+        // foydalanuvchi bosganda holat o'zgarganini darhol ko'radi.
+        val shuffleIcon = if (state.isShuffle) R.drawable.ic_shuffle_on else R.drawable.ic_shuffle
         val repeatIcon = when (state.repeatMode) {
-            RepeatMode.ONE -> R.drawable.ic_repeat_one
-            else -> R.drawable.ic_repeat
+            RepeatMode.ONE -> R.drawable.ic_repeat_one_on
+            RepeatMode.ALL -> R.drawable.ic_repeat_on
+            RepeatMode.OFF -> R.drawable.ic_repeat
         }
         val shuffleLabel = if (state.isShuffle) "Aralash: yoqilgan" else "Aralash: o'chirilgan"
         val repeatLabel = when (state.repeatMode) {

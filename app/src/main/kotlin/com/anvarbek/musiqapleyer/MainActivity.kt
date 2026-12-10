@@ -1,6 +1,7 @@
 package com.anvarbek.musiqapleyer
 
 import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -13,10 +14,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.anvarbek.musiqapleyer.data.PlaylistStore
 import com.anvarbek.musiqapleyer.permissions.PermissionsState
 import com.anvarbek.musiqapleyer.playback.MediaDeleteCoordinator
+import com.anvarbek.musiqapleyer.playback.PlaybackService
 import com.anvarbek.musiqapleyer.playback.PlayerController
 import com.anvarbek.musiqapleyer.prefs.ThemePrefs
 import com.anvarbek.musiqapleyer.prefs.UserPrefs
 import com.anvarbek.musiqapleyer.ui.MusiqaPleyerApp
+import com.anvarbek.musiqapleyer.ui.NavEvents
 import com.anvarbek.musiqapleyer.ui.theme.MusiqaPleyerTheme
 
 class MainActivity : ComponentActivity() {
@@ -53,6 +56,7 @@ class MainActivity : ComponentActivity() {
         }
 
         hideSystemNavigationBar()
+        handleIntent(intent)
 
         setContent {
             MusiqaPleyerTheme {
@@ -60,6 +64,21 @@ class MainActivity : ComponentActivity() {
                     permissionLauncher.launch(PermissionsState.permissionsToRequest())
                 })
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    // Bildirishnoma yoki bloklash ekranidagi boshqaruv panelidan kelgan
+    // bo'lsa, bosh ekran o'rniga to'g'ridan-to'g'ri "Musiqa yangramoqda"
+    // sahifasini ochish uchun belgi beramiz (NavHost shuni tinglab turadi).
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(PlaybackService.EXTRA_OPEN_NOW_PLAYING, false) == true) {
+            NavEvents.requestOpenNowPlaying()
         }
     }
 

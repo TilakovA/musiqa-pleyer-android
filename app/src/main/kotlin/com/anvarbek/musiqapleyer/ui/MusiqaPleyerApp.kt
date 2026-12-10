@@ -6,6 +6,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -33,6 +34,15 @@ object Routes {
 fun MusiqaPleyerApp(onRequestPermissions: () -> Unit = {}) {
     val navController = rememberNavController()
     val transitionDuration = 260
+
+    // Bildirishnoma/bloklash ekranidan "Musiqa yangramoqda" sahifasini
+    // ochish so'ralgan bo'lsa — shu yerda tinglab, navigatsiya qilamiz.
+    LaunchedEffect(Unit) {
+        NavEvents.openNowPlaying.collect {
+            navController.navigate(Routes.NOW_PLAYING) { launchSingleTop = true }
+            NavEvents.consumeOpenNowPlaying()
+        }
+    }
 
     NavHost(
         navController = navController,
