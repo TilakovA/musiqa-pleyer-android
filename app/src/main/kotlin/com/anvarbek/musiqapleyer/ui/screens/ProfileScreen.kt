@@ -1,5 +1,9 @@
 package com.anvarbek.musiqapleyer.ui.screens
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,11 +14,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -78,9 +84,49 @@ fun ProfileScreen(
                         color = TextSecondary, fontSize = 13.sp
                     )
                     Spacer(Modifier.height(10.dp))
-                    Text("Muallif: Anvarbek", color = TextSecondary, fontSize = 13.sp)
+                    Text("Muallif: Anvarbek Tilakov", color = TextSecondary, fontSize = 13.sp)
                     Text("Yaratilgan joyi: O'zbekiston", color = TextSecondary, fontSize = 13.sp)
                     Text("Yil: 2026", color = TextSecondary, fontSize = 13.sp)
+                    Spacer(Modifier.height(14.dp))
+                    Text("Bog'lanish uchun:", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickableNoRipple {
+                                try {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Nebulix_Development"))
+                                    )
+                                } catch (e: ActivityNotFoundException) {
+                                    Toast.makeText(context, "Telegram ochilmadi", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.Send, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Telegram: @Nebulix_Development", color = AccentOrange, fontSize = 13.sp)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickableNoRipple {
+                                try {
+                                    val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:space.nebulix@gmail.com"))
+                                    context.startActivity(intent)
+                                } catch (e: ActivityNotFoundException) {
+                                    Toast.makeText(context, "Pochta ilovasi topilmadi", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            .padding(vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Filled.Email, contentDescription = null, tint = AccentOrange, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Email: space.nebulix@gmail.com", color = AccentOrange, fontSize = 13.sp)
+                    }
                 }
             },
             confirmButton = {

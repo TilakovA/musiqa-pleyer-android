@@ -52,7 +52,7 @@ private val genreColors = listOf(AccentPurple, AccentTeal, AccentOrange, AccentY
 // ko'rish" bo'limida faqat shu 4 ta mashhur/trenddagi qidiruv ko'rsatiladi —
 // bosilganda nomi yoki ijrochisi shu so'zni o'z ichiga olgan qo'shiqlar
 // qidiriladi (haqiqiy janr tegiga bog'liq emas).
-private val trendingSearches = listOf("Rock", "Pop", "Hip-Hop", "Jazz")
+private val trendingSearches = listOf("Rock", "Pop", "Hip-Hop", "Jazz", "Electronic", "Klassika")
 
 @Composable
 fun SearchScreen(
